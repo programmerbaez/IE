@@ -24,7 +24,9 @@
                                 @endif
                             </td>
                         @endforeach
-                        <td><a class="soft" href="{{ route('catalog.index', ['section'=>$section,'id'=>$entry->id,'page'=>$records->currentPage()]) }}" aria-label="Editar registro"><x-lucide-pencil class="icon"/></a></td>
+                        <td>
+                            @if($section === 'students')<a class="soft" href="{{ route('annual.history', $entry) }}" aria-label="Historial académico"><x-lucide-history class="icon"/></a>@endif
+                            <a class="soft" href="{{ route('catalog.index', ['section'=>$section,'id'=>$entry->id,'page'=>$records->currentPage()]) }}" aria-label="Editar registro"><x-lucide-pencil class="icon"/></a></td>
                     </tr>
                 @empty
                     <tr><td colspan="{{ count($fields) + 1 }}">Aún no hay registros.</td></tr>
@@ -48,7 +50,7 @@
                         [$label, $rules] = $field;
                         $type = $field[2] ?? 'text';
                         $value = $record && in_array($name, ['title','specialty'], true) ? $record->teacher?->{$name} : $record?->{$name};
-                        $value ??= match($name) {'is_current','is_active' => $section === 'teachers' ? 1 : 0, 'status' => 'active', 'weight' => 25, default => null};
+                        $value ??= match($name) {'editing_enabled' => 1, 'is_current','is_active' => $section === 'teachers' ? 1 : 0, 'status' => 'active', 'weight' => 25, default => null};
                         if (!$errors->has('version')) {
                             $value = old($name, $value);
                         }

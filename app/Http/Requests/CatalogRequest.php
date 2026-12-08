@@ -27,7 +27,7 @@ class CatalogRequest extends FormRequest
             'subjects' => ['code' => $unique('subjects', 'code')],
             'teachers' => ['email' => $unique('users', 'email'), 'document_number' => $unique('users', 'document_number'), 'password' => $id ? 'nullable' : 'required'],
             'students' => ['document_number' => $unique('students', 'document_number')],
-            'curriculum' => ['subject_id' => $unique('grade_subject', 'subject_id')->where('grade_id', $this->integer('grade_id'))],
+            'curriculum' => ['subject_id' => $unique('year_subjects', 'subject_id')->where('grade_id', $this->integer('grade_id'))->where('academic_year_id', $this->integer('academic_year_id'))],
             'assignments' => ['subject_id' => $unique('teacher_subject_group', 'subject_id')->where('group_id', $this->integer('group_id'))],
             'enrollments' => ['student_id' => $unique('enrollments', 'student_id')->where('academic_year_id', $year)],
         } as $field => $rule) {

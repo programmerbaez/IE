@@ -27,34 +27,43 @@
 </head>
 <body>
 @foreach($reports as $report)
-    @php $student = $report['enrollment']->student; @endphp
+    @php
+        $student = $report['enrollment']->student;
+        $final = $period->number === 4 ? $annual->get($report['enrollment']->id) : null;
+        $snapshot = $annual->get($report['enrollment']->id)['snapshot'] ?? null;
+    @endphp
     <section class="{{ $loop->last ? '' : 'page' }}">
         <header><h1>{{ config('school.institution') }}</h1><p>Boletín académico · {{ $group->academicYear->year }} · {{ $period->name }}</p></header>
         <table class="detail"><tbody>
-            <tr><td><strong>Estudiante</strong> {{ $student->first_name }} {{ $student->last_name }}</td><td><strong>Documento</strong> {{ $student->document_type }} {{ $student->document_number }}</td></tr>
-            <tr><td><strong>Grado y grupo</strong> {{ $group->grade->name }} · {{ $group->code }}</td><td><strong>Director de curso</strong> {{ $group->directorTeacher?->display_name ?? 'Sin asignar' }}</td></tr>
+            <tr><td><strong>Estudiante</strong> {{ $snapshot['student_full_name'] ?? ($student->first_name.' '.$student->last_name) }}</td><td><strong>Documento</strong> {{ $student->document_type }} {{ $student->document_number }}</td></tr>
+            <tr><td><strong>Grado y grupo</strong> {{ $gradeName }} · {{ $group->code }}</td><td><strong>Director de curso</strong> {{ $group->directorTeacher?->display_name ?? 'Sin asignar' }}</td></tr>
         </tbody></table>
         <table><thead><tr>
             <th>Materia</th><th>Horas/sem.</th>
             @foreach($periods as $item)<th class="center">P{{ $item->number }}</th>@endforeach
-            <th>Nota actual</th><th>Desempeño</th><th>Fallas</th>
+            <th>Nota actual</th><th>Desempeño</th><th>Fallas</th>@if($final)<th>Definitiva</th>@endif
         </tr></thead><tbody>
             @foreach($subjects as $subject)
-                @php $current = $report['scores']->get($subject->id)?->get($period->id); @endphp
+                @php $current = $report['scores']->get($subject->subject_id)?->get($period->id); @endphp
                 <tr>
-                    <td>{{ $subject->name }}</td><td class="center">{{ $subject->pivot->weekly_hours }}</td>
+                    <td>{{ $subject->subject_name }}</td><td class="center">{{ $subject->weekly_hours ?? '—' }}</td>
                     @foreach($periods as $item)
-                        @php $historic = $report['scores']->get($subject->id)?->get($item->id); @endphp
+                        @php $historic = $report['scores']->get($subject->subject_id)?->get($item->id); @endphp
                         <td class="center">{{ $historic ? number_format($historic->numeric_score, 1) : '—' }}</td>
                     @endforeach
                     <td class="center">{{ $current ? number_format($current->numeric_score, 1) : '—' }}</td>
-                    <td>{{ $current ? \App\Services\Performance::label($current->numeric_score) : '—' }}</td>
+                    <td>{{ $current ? \App\Services\Performance::label($current->numeric_score, $policy['scale'] ?? null) : '—' }}</td>
                     <td class="center">{{ $current?->absences ?? '—' }}</td>
+                    @if($final)<td class="center">{{ $final['snapshot']['subjects'][$subject->subject_id]['final'] ?? '—' }}</td>@endif
                 </tr>
             @endforeach
         </tbody></table>
         <p class="summary"><strong>Promedio general</strong> {{ $report['average'] === null ? 'Pendiente' : number_format($report['average'], 1) }}{{ !$report['complete'] && $report['average'] !== null ? ' (parcial)' : '' }}
             &nbsp;&nbsp; <strong>Puesto en el grupo</strong> {{ $report['rank'] ?? 'Pendiente' }}</p>
+        @if($final)
+            <p><strong>Promedio general anual</strong> {{ $final['snapshot']['average'] ?? '—' }}
+                &nbsp;&nbsp; <strong>Resultado</strong> {{ \App\Services\AnnualResults::OUTCOMES[$final['outcome']] }}</p>
+        @endif
         <p><strong>Convivencia</strong> {{ $report['directorNote'] ? number_format($report['directorNote']->behavior_score, 1) : 'Pendiente' }}</p>
         <h2>Observación del director de curso</h2>
         <div class="observation">{!! nl2br(e($report['directorNote']?->general_observation ?? 'Sin observación registrada.')) !!}</div>

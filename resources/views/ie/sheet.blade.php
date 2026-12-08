@@ -1,6 +1,6 @@
-<x-ie-layout :title="$assignment->subject->name">
+<x-ie-layout :title="$subjectName">
     <x-slot:actions><a class="soft" href="{{ route('sheets.index') }}"><x-lucide-arrow-left class="icon"/> Mis asignaturas</a></x-slot:actions>
-    @php $editable = $period?->is_active && $group->academicYear->is_current; @endphp
+    @php $editable = $period?->is_active && $group->academicYear->allowsEditing(); @endphp
     <div class="toolbar context">
         <span class="badge blue">Grupo {{ $group->display_name }}</span>
         @if($period)<span @class(['badge','green' => $editable,'muted' => !$editable])>{{ $editable ? 'Abierto' : 'Solo lectura' }}</span>@endif
@@ -9,7 +9,7 @@
     @if(!$period)
         <p class="card empty">Este año lectivo aún no tiene períodos.</p>
     @else
-        <form x-data="academicGrid" data-url="{{ route('sheets.update', [$assignment, $period]) }}" @submit.prevent="save()" novalidate>
+        <form x-data="academicGrid" data-scale="{{ json_encode($scale ?? []) }}" data-url="{{ route('sheets.update', [$assignment, $period]) }}" @submit.prevent="save()" novalidate>
             @if($editable && $period->consolidated_at !== null)
                 <label class="audit-reason">Motivo de la corrección
                     <textarea name="reason" rows="2" maxlength="1000" required></textarea>

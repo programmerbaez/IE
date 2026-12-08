@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\AcademicYear;
 use App\Models\Enrollment;
 use App\Models\Grade;
-use App\Models\GradeSubject;
 use App\Models\Group;
 use App\Models\Period;
 use App\Models\Student;
@@ -13,6 +12,7 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\TeachingAssignment;
 use App\Models\User;
+use App\Models\YearSubject;
 
 class AcademicCatalog
 {
@@ -20,6 +20,7 @@ class AcademicCatalog
         'years' => ['Años lectivos', AcademicYear::class, [
             'year' => ['Año', 'required|integer|between:2000,2200'],
             'is_current' => ['Año vigente', 'required|boolean', 'boolean'],
+            'editing_enabled' => ['Edición habilitada', 'sometimes|boolean', 'boolean'],
         ]],
         'periods' => ['Períodos', Period::class, [
             'academic_year_id' => ['Año lectivo', 'required|exists:academic_years,id', AcademicYear::class, 'year'],
@@ -43,9 +44,12 @@ class AcademicCatalog
             'code' => ['Código', 'required|string|max:15'],
             'area_name' => ['Área', 'required|string|max:100'],
         ]],
-        'curriculum' => ['Plan de estudios', GradeSubject::class, [
+        'curriculum' => ['Plan de estudios', YearSubject::class, [
+            'academic_year_id' => ['Año lectivo', 'required|exists:academic_years,id', AcademicYear::class, 'year'],
             'grade_id' => ['Grado', 'required|exists:grades,id', Grade::class, 'name'],
             'subject_id' => ['Materia', 'required|exists:subjects,id', Subject::class, 'name'],
+            'subject_name' => ['Nombre en boletines', 'nullable|string|max:120'],
+            'area_name' => ['Área en este año', 'nullable|string|max:100'],
             'weekly_hours' => ['Horas semanales', 'required|integer|between:1,40'],
         ]],
         'teachers' => ['Profesores', User::class, [

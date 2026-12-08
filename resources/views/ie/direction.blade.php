@@ -8,7 +8,7 @@
     @if(!$period)
         <p class="card empty">Este año lectivo aún no tiene períodos.</p>
     @else
-        @php $editable = $period->is_active && $group->academicYear->is_current; @endphp
+        @php $editable = $period->is_active && $group->academicYear->allowsEditing(); @endphp
         <div class="toolbar report-bar">
             <span class="badge {{ $editable ? 'green' : 'muted' }}">{{ $period->name }} · {{ $editable ? 'Abierto' : 'Solo lectura' }}</span>
             @if($reports->isNotEmpty())
@@ -25,7 +25,7 @@
                 <table class="sheet-table">
                     <thead><tr>
                         <th>Estudiante</th>
-                        @foreach($subjects as $subject)<th title="{{ $subject->name }}">{{ $subject->code }}</th>@endforeach
+                        @foreach($subjects as $subject)<th title="{{ $subject->subject_name }}">{{ $subject->subject?->code ?? $subject->subject_id }}</th>@endforeach
                         <th>Promedio</th><th>Puesto</th><th>Convivencia</th><th>Observación general</th><th>Boletín</th>
                         @if($editable)<th>Guardar fila</th>@endif
                     </tr></thead>
@@ -36,10 +36,10 @@
                             <tr data-row="{{ $report['enrollment']->id }}" data-revision="{{ $note?->revision ?? 0 }}" @input="$el.dataset.dirty = 'true'">
                                 <th scope="row">{{ $student->display_name }}</th>
                                 @foreach($subjects as $subject)
-                                    @php $score = $report['scores']->get($subject->id)?->get($period->id); @endphp
+                                    @php $score = $report['scores']->get($subject->subject_id)?->get($period->id); @endphp
                                     <td>
                                         @if($score && auth()->user()->role === 'admin')
-                                            <a class="audit-score-link" href="{{ route('audit.score', $score) }}" aria-label="Historial de {{ $subject->name }} de {{ $student->display_name }}">{{ number_format($score->numeric_score, 1) }}</a>
+                                            <a class="audit-score-link" href="{{ route('audit.score', $score) }}" aria-label="Historial de {{ $subject->subject_name }} de {{ $student->display_name }}">{{ number_format($score->numeric_score, 1) }}</a>
                                         @else
                                             {{ $score ? number_format($score->numeric_score, 1) : '—' }}
                                         @endif

@@ -129,3 +129,11 @@ tbody tr:hover, tr.editing { background: #f6f9ff; }
 .audit-details td, .audit-details th { padding: 5px 7px; }
 .audit-value { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 330px; }
 .audit-correlation { margin: 0 0 12px; overflow-wrap: anywhere; }
+
+.annual-tabs { width: fit-content; }
+.annual-checks { display: grid; gap: 6px; padding-left: 24px; margin-bottom: 15px; list-style: disc; }
+.annual-fields { display: grid; gap: 12px; border: 1px solid #e6e7eb; border-radius: 12px; padding: 12px; }
+.annual-fields legend { padding: 0 5px; font-weight: 700; }
+.annual-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); gap: 10px; }
+.editor-form label.annual-confirm { display: flex; align-items: center; gap: 8px; }
+.editor-form label.annual-confirm input { width: auto; }

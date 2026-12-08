@@ -12,6 +12,7 @@ use App\Models\Score;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeachingAssignment;
+use App\Models\YearSubject;
 use App\Services\AuditOperation;
 use App\Services\GroupReport;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -90,7 +91,10 @@ class AcademicController extends Controller
             ->with(['student', 'scores' => fn ($q) => $q->where('subject_id', $assignment->subject_id)->where('period_id', $period?->id)])
             ->get()->sortBy('student.display_name', SORT_NATURAL | SORT_FLAG_CASE);
 
-        return view('ie.sheet', compact('assignment', 'group', 'period', 'periods', 'enrollments'));
+        $scale = $group->academicYear->assessmentPolicy()['scale'] ?? null;
+        $subjectName = YearSubject::forGroup($group)->where('subject_id', $assignment->subject_id)->value('subject_name') ?? $assignment->subject->name;
+
+        return view('ie.sheet', compact('assignment', 'group', 'period', 'periods', 'enrollments', 'scale', 'subjectName'));
     }
 
     public function saveSheet(AcademicRowsRequest $request, TeachingAssignment $assignment, Period $period)
@@ -129,7 +133,7 @@ class AcademicController extends Controller
             $period = $period->fresh();
             $group = $group->fresh();
             abort_unless($period && $group && $period->academic_year_id === $group->academic_year_id, 404);
-            abort_unless($period->is_active && $group->academicYear()->where('is_current', true)->exists(), 403);
+            abort_unless($period->is_active && $group->academicYear->allowsEditing(), 403);
 
             if ($model === Score::class) {
                 $assignment = $request->route('assignment')->fresh();
@@ -186,7 +190,7 @@ class AcademicController extends Controller
     {
         $this->canDirect($request, $group);
         $this->period($group, $period);
-        $data = $report->prepare($group, $period);
+        $data = $report->prepare($group, $period, $enrollment?->id);
         if ($enrollment) {
             abort_unless($data['reports']->has($enrollment->id), 404);
             $data['reports'] = $data['reports']->only([$enrollment->id]);

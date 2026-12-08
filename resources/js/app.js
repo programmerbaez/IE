@@ -5,16 +5,18 @@ const validScore = (value) => /^[1-5](?:\.[0-9])?$/.test(String(value)) && Numbe
 Alpine.data('academicGrid', () => ({
     busy: false,
     form: null,
+    scale: {},
     init() {
         this.form = this.$el;
+        this.scale = JSON.parse(this.form.dataset.scale || '{}');
     },
     validScore,
     performance(value) {
         if (!validScore(value)) return ['—', 'muted'];
         const score = Number(value);
-        if (score >= 4.6) return ['Superior', 'blue'];
-        if (score >= 4) return ['Alto', 'green'];
-        if (score >= 3) return ['Básico', 'amber'];
+        if (score >= (this.scale.superior ?? 4.6)) return ['Superior', 'blue'];
+        if (score >= (this.scale.high ?? 4)) return ['Alto', 'green'];
+        if (score >= (this.scale.basic ?? 3)) return ['Básico', 'amber'];
         return ['Bajo', 'red'];
     },
     async save(row = null) {
@@ -74,6 +76,20 @@ Alpine.data('academicGrid', () => ({
         } finally {
             this.busy = false;
         }
+    },
+}));
+
+Alpine.data('promotionSelection', () => ({
+    packageDestinations(event) {
+        const destinations = {};
+        for (const [key, value] of [...event.formData.entries()]) {
+            const match = /^groups\[(\d+)\]$/.exec(key);
+            if (match) {
+                event.formData.delete(key);
+                if (value) destinations[match[1]] = value;
+            }
+        }
+        event.formData.set('selection_payload', JSON.stringify(destinations));
     },
 }));
 

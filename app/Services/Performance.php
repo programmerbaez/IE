@@ -4,12 +4,12 @@ namespace App\Services;
 
 class Performance
 {
-    public static function label(float $score): string
+    public static function label(float $score, ?array $scale = null): string
     {
         return match (true) {
-            $score >= 4.6 => 'Superior',
-            $score >= 4.0 => 'Alto',
-            $score >= 3.0 => 'Básico',
+            $score >= ($scale['superior'] ?? 4.6) => 'Superior',
+            $score >= ($scale['high'] ?? 4.0) => 'Alto',
+            $score >= ($scale['basic'] ?? 3.0) => 'Básico',
             default => 'Bajo',
         };
     }

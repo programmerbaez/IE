@@ -22,6 +22,12 @@ class AuditEntry extends Model
         'grades' => 'Grados',
         'subjects' => 'Materias',
         'students' => 'Estudiantes',
+        'year_subjects' => 'Planes por año',
+        'annual_policies' => 'Criterios anuales',
+        'academic_recoveries' => 'Recuperaciones',
+        'promotion_decisions' => 'Decisiones anuales',
+        'year_closures' => 'Cierres anuales',
+        'promotion_transfers' => 'Matrículas por promoción',
     ];
 
     public const ACTIONS = [
@@ -29,7 +35,7 @@ class AuditEntry extends Model
         'open' => 'Apertura', 'close' => 'Cierre', 'reopen' => 'Reapertura',
         'weight' => 'Ponderación', 'retire' => 'Retiro', 'transfer' => 'Cambio de grupo',
         'reassign' => 'Reasignación', 'activate' => 'Activación', 'deactivate' => 'Desactivación',
-        'role' => 'Cambio de rol',
+        'role' => 'Cambio de rol', 'permission' => 'Cambio de permiso', 'promote' => 'Matrícula de destino',
     ];
 
     public const FIELD_LABELS = [

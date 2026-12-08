@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AcademicController;
+use App\Http\Controllers\AnnualController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ProfileController;
@@ -30,6 +31,17 @@ Route::middleware(['auth', AcademicAccess::class.':admin'])->prefix('gestion')->
     Route::get('/auditoria/exportar', [AuditController::class, 'export'])->name('audit.export');
     Route::get('/auditoria/calificaciones/{scoreId}', [AuditController::class, 'score'])->whereNumber('scoreId')->name('audit.score');
     Route::get('/auditoria/calificaciones/{scoreId}/exportar', [AuditController::class, 'export'])->whereNumber('scoreId')->name('audit.score.export');
+    Route::get('/academico', [AnnualController::class, 'index'])->name('annual.index');
+    Route::get('/academico/{year}/{section}', [AnnualController::class, 'show'])->whereNumber('year')
+        ->whereIn('section', ['results', 'recoveries', 'promotion', 'close', 'policy'])->name('annual.show');
+    Route::get('/historial/{student}', [AnnualController::class, 'history'])->name('annual.history');
+    Route::post('/academico/{year}/criterios', [AnnualController::class, 'policy'])->name('annual.policy');
+    Route::post('/academico/{year}/cerrar', [AnnualController::class, 'close'])->name('annual.close');
+    Route::post('/academico/{year}/reabrir', [AnnualController::class, 'reopen'])->name('annual.reopen');
+    Route::post('/academico/matricula/{enrollment}/decision', [AnnualController::class, 'decide'])->name('annual.decide');
+    Route::post('/academico/matricula/{enrollment}/recuperacion', [AnnualController::class, 'recover'])->name('annual.recover');
+    Route::post('/academico/{year}/promocion/{destination}/vista-previa', [AnnualController::class, 'promotionPreview'])->name('annual.promotion.preview');
+    Route::post('/academico/{year}/promocion/{destination}', [AnnualController::class, 'transfer'])->name('annual.promotion.transfer');
     Route::post('/periodos/pesos/{year}', [CatalogController::class, 'saveWeights'])->name('catalog.weights');
     Route::get('/{section}/{id?}', [CatalogController::class, 'index'])->whereNumber('id')->name('catalog.index');
     Route::post('/{section}/{id?}', [CatalogController::class, 'save'])->whereNumber('id')->name('catalog.save');

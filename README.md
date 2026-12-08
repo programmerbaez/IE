@@ -34,7 +34,7 @@ Las cuentas de demostración comparten la contraseña `Demo-ie-2026!`. El seeder
 ## Criterios académicos
 
 - Cada materia puede tener un docente asignado por grupo. La materia debe pertenecer al plan del grado.
-- Solo se editan notas y convivencia en el período abierto del año vigente. Los períodos previos se pueden consultar y exportar.
+- Solo se editan notas y convivencia en el período abierto de un año habilitado para edición. Los períodos previos se pueden consultar y exportar.
 - El promedio del boletín es la media aritmética de las materias calificadas en el período, redondeada a un decimal. El puesto se calcula para estudiantes con todas las materias calificadas. Los empates comparten puesto y dejan el salto correspondiente.
 - Las fallas y la valoración de convivencia se muestran para el período seleccionado. La convivencia no afecta el promedio académico.
 - Abrir otro período cierra el que estaba abierto para ese año. Los pesos de los cuatro períodos deben sumar 100 %.
@@ -58,6 +58,26 @@ Entra como administrador activo y abre **Auditoría y trazabilidad**. Filtra por
 - Las planillas verifican la revisión de cada fila. Si una revisión quedó obsoleta, se rechaza el envío completo y se conservan los cambios que ya estaban guardados. Los formularios administrativos también verifican la versión de los registros que cargaron.
 - SQLite registra los cambios efectivos en la misma transacción que la operación, incluidas escrituras masivas, cierres automáticos y cambios directos de rol. Las escrituras desde la aplicación conservan el ID y el nombre histórico del responsable. Las operaciones sin un usuario de aplicación identificado figuran como **Sistema**.
 - El historial omite contraseñas, credenciales, tokens de sesión, direcciones IP y datos de contacto. Los motivos y observaciones académicas forman parte del historial. Evita introducir credenciales o información ajena al trámite en esos campos.
-- La dirección de grupo y el rol de cuenta se auditan según el modelo vigente. El sistema todavía carece de un flujo de promoción estudiantil y de un catálogo independiente de permisos.
+- La dirección de grupo, los roles, la reapertura excepcional, las decisiones anuales y las matrículas por promoción quedan auditadas. El permiso de reapertura se administra desde la consola.
 
 La auditoría es de solo lectura en la aplicación y SQLite rechaza las actualizaciones y eliminaciones ordinarias del historial. Esto **no garantiza inmutabilidad absoluta** frente a administradores con acceso directo a la base, que pueden alterar el esquema o sustituir el archivo.
+
+## Resultados definitivos, cierre y promoción
+
+Actualiza la instalación con `herd php artisan migrate --no-interaction`. El módulo está en **Cierre y promoción**. El catálogo **Plan de estudios** guarda un plan por año y grado, con nombre de materia, área e intensidad propios. Los planes anteriores se reconstruyen con el catálogo disponible y las materias que aparecen en la carga o en las notas. Si faltan horas históricas se muestran pendientes de confirmar. Los nombres y las horas que ya habían cambiado antes de la migración no pueden reconstruirse con certeza.
+
+1. Elige el año y define sus **Criterios**. Configura la nota mínima, los decimales oficiales, los umbrales de desempeño, el máximo de materias no aprobadas y, si corresponde, los mínimos por área, el promedio anual mínimo, el máximo anual de fallas y la política de recuperación. Un área se evalúa en los grados que la cursan. El máximo de fallas se refiere a la suma de las inasistencias registradas, pues el sistema no dispone de horas programadas por período para calcular un porcentaje de asistencia.
+2. Revisa **Resultados definitivos**. Se multiplican las notas de los cuatro períodos por sus pesos. El resultado bruto conserva hasta tres decimales y la nota oficial se redondea al alza en el punto medio con la precisión configurada. La aprobación usa esa nota oficial. El promedio anual es la media simple de las definitivas oficiales, con el mismo redondeo. Una nota ausente deja el resultado pendiente.
+3. En **Recuperaciones**, coordinación registra cada intento y el sistema conserva la nota original, el docente asignado, la fecha y la observación. La política anual determina si aplica la mejor nota, el último intento o la mejora hasta el mínimo. Si cambia la definitiva original, el intento anterior queda en el historial y el cálculo requiere una recuperación para la nueva base.
+4. Registra las decisiones individuales. Si la política habilita excepciones, coordinación debe justificar cada una y puede consultar las condiciones institucionales en el formulario. En **Cierre académico**, resuelve verificaciones y confirma el cierre. El año puede seguir marcado como vigente, pero queda bloqueado para editar. Cada cierre conserva una edición de notas, criterios y decisiones. P4 muestra el resultado anual consolidado en el boletín. P1 a P3 mantienen su presentación por período.
+5. En **Promoción estudiantil**, escoge los grupos del siguiente año disponible, revisa la vista previa y confirma. Los promovidos pasan al grado siguiente; los no promovidos pueden quedar en el mismo grado. Egresados, retirados y casos especiales no generan matrículas por ese flujo. La persona conserva su ID y la matrícula anterior. Reenviar la misma selección no crea duplicados.
+6. Abre el **Historial académico** desde **Estudiantes** o desde el nombre en la tabla de resultados. Incluye matrículas retiradas, boletines y ediciones anuales previas aunque se haya reabierto el año.
+
+La reapertura exige un administrador activo con el permiso excepcional y un motivo. El operador de consola puede concederlo o revocarlo de forma auditada:
+
+```sh
+herd php artisan ie:permiso-reapertura destinatario@ie.test --por=responsable@ie.test
+herd php artisan ie:permiso-reapertura destinatario@ie.test --por=responsable@ie.test --revocar
+```
+
+Reabrir mantiene las ediciones y las matrículas ya creadas. Cada período permanece cerrado hasta que coordinación lo reabra. Los cambios posteriores requieren decisiones actualizadas si alteran la evaluación. La aplicación presenta la última edición consolidada para el resultado anual.

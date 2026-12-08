@@ -6,12 +6,13 @@ use App\Http\Requests\CatalogRequest;
 use App\Models\AcademicYear;
 use App\Models\DirectorObservation;
 use App\Models\Grade;
-use App\Models\GradeSubject;
 use App\Models\Group;
 use App\Models\Period;
 use App\Models\Score;
+use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\TeachingAssignment;
+use App\Models\YearSubject;
 use App\Services\AcademicCatalog;
 use App\Services\AuditOperation;
 use Illuminate\Database\Eloquent\Model;
@@ -77,6 +78,7 @@ class CatalogController extends Controller
                     $this->checkVersion($this->recordVersion($record), $request->validated('version'));
                 }
                 $data = Arr::except($request->validated(), ['reason', 'version']);
+                $this->protectYears($section, $record, $data);
                 if ($section === 'periods' && $record->consolidated_at !== null && ! $record->is_active && $data['is_active'] && $reason === null) {
                     throw ValidationException::withMessages(['reason' => 'Escribe el motivo para reabrir el período.']);
                 }
@@ -93,7 +95,11 @@ class CatalogController extends Controller
 
                     return;
                 }
+                $before = $record->exists ? $record->getRawOriginal() : null;
                 $record->fill($data)->save();
+                if ($section === 'curriculum' && ($before === null || $record->wasChanged())) {
+                    AuditOperation::record('year_subjects', $record->id, $before === null ? 'create' : 'update', $before, $record->getAttributes(), AcademicYear::findOrFail($record->academic_year_id));
+                }
             });
         } catch (QueryException $exception) {
             if (! str_contains($exception->getMessage(), 'constraint failed')) {
@@ -103,6 +109,25 @@ class CatalogController extends Controller
         }
 
         return redirect()->route('catalog.index', $section)->with('status', 'Cambios guardados.');
+    }
+
+    private function protectYears(string $section, Model $record, array $data = []): void
+    {
+        if ($section === 'years') {
+            abort_if($record->finalized_at !== null, 403, 'El año está cerrado.');
+
+            return;
+        }
+        if (! in_array($section, ['periods', 'groups', 'curriculum', 'enrollments', 'assignments'], true)) {
+            return;
+        }
+
+        $destination = isset($data['group_id'])
+            ? Group::findOrFail($data['group_id'])->academic_year_id
+            : ($data['academic_year_id'] ?? null);
+        $years = array_filter([$record->academic_year_id, $destination]);
+        abort_if(AcademicYear::whereIn('id', $years)->where(fn ($query) => $query->whereNotNull('finalized_at')->orWhere('editing_enabled', false))->exists(),
+            403, 'El año está cerrado o la edición no está habilitada.');
     }
 
     private function applyRules(string $section, $record, array &$data): void
@@ -123,6 +148,16 @@ class CatalogController extends Controller
                 $others->where('is_active', true)->update(['is_active' => false]);
             }
         }
+        if ($section === 'curriculum') {
+            $grade = Grade::findOrFail($data['grade_id']);
+            $subject = Subject::findOrFail($data['subject_id']);
+            $sameGrade = $record->grade_id === $grade->id;
+            $sameSubject = $record->subject_id === $subject->id;
+            $data['grade_name'] = $sameGrade ? $record->grade_name : $grade->name;
+            $data['grade_level'] = $sameGrade ? $record->grade_level : $grade->numeric_level;
+            $data['subject_name'] ??= $sameSubject ? $record->subject_name : $subject->name;
+            $data['area_name'] ??= $sameSubject ? $record->area_name : $subject->area_name;
+        }
         if ($section === 'groups') {
             $level = Grade::findOrFail($data['grade_id'])->numeric_level;
             if (intdiv((int) $data['code'], 100) !== $level || (int) $data['code'] % 100 === 0) {
@@ -132,7 +167,7 @@ class CatalogController extends Controller
         if (in_array($section, ['enrollments', 'assignments'], true)) {
             $group = Group::findOrFail($data['group_id']);
             $data['academic_year_id'] = $group->academic_year_id;
-            if ($section === 'assignments' && ! GradeSubject::where('grade_id', $group->grade_id)->where('subject_id', $data['subject_id'])->exists()) {
+            if ($section === 'assignments' && ! YearSubject::forGroup($group)->where('subject_id', $data['subject_id'])->exists()) {
                 throw ValidationException::withMessages(['subject_id' => 'Incluye la materia en el plan de estudios del grado.']);
             }
         }
@@ -142,7 +177,7 @@ class CatalogController extends Controller
         $keyFields = match ($section) {
             'groups' => ['academic_year_id', 'grade_id'],
             'periods' => ['academic_year_id', 'number'],
-            'curriculum' => ['grade_id', 'subject_id'],
+            'curriculum' => ['academic_year_id', 'grade_id', 'subject_id'],
             'enrollments' => ['student_id', 'group_id', 'academic_year_id'],
             'assignments' => ['subject_id', 'group_id', 'academic_year_id'],
             default => [],
@@ -153,7 +188,7 @@ class CatalogController extends Controller
         $inUse = match ($section) {
             'groups' => $record->assignments()->exists() || $record->enrollments()->exists(),
             'periods' => Score::where('period_id', $record->id)->exists() || DirectorObservation::where('period_id', $record->id)->exists(),
-            'curriculum' => TeachingAssignment::where('subject_id', $record->getOriginal('subject_id'))->whereHas('group', fn ($q) => $q->where('grade_id', $record->getOriginal('grade_id')))->exists(),
+            'curriculum' => $this->curriculumInUse($record),
             'enrollments' => $record->scores()->exists() || $record->directorObservations()->exists(),
             'assignments' => Score::where('subject_id', $record->getOriginal('subject_id'))->whereHas('enrollment', fn ($q) => $q->where('group_id', $record->getOriginal('group_id')))->exists(),
             default => false,
@@ -161,6 +196,18 @@ class CatalogController extends Controller
         if ($inUse) {
             throw ValidationException::withMessages(['catalog' => 'Este cambio afecta relaciones o resultados académicos existentes.']);
         }
+    }
+
+    private function curriculumInUse(YearSubject $record): bool
+    {
+        $year = $record->getOriginal('academic_year_id');
+        $grade = $record->getOriginal('grade_id');
+        $subject = $record->getOriginal('subject_id');
+
+        return TeachingAssignment::where('academic_year_id', $year)->where('subject_id', $subject)
+            ->whereHas('group', fn ($query) => $query->where('grade_id', $grade))->exists()
+            || Score::where('subject_id', $subject)->whereHas('enrollment', fn ($query) => $query->where('academic_year_id', $year)
+                ->whereHas('group', fn ($group) => $group->where('grade_id', $grade)))->exists();
     }
 
     public function saveWeights(Request $request, AcademicYear $year)
@@ -177,6 +224,7 @@ class CatalogController extends Controller
         }
 
         AuditOperation::run($request->user(), null, count($weights), function () use ($year, $weights, $data) {
+            abort_unless($year->fresh()?->allowsEditing(), 403);
             $periods = $year->periods()->orderBy('number')->get()->keyBy('number');
             abort_unless($periods->count() === 4, 404);
             $this->checkVersion(AuditOperation::version(...$periods->values()), $data['version']);
@@ -210,16 +258,20 @@ class CatalogController extends Controller
             AuditOperation::run($request->user(), null, 1, function () use ($section, $model, $id, $data) {
                 $record = $this->records($section, $model)->findOrFail($id);
                 $this->checkVersion($this->recordVersion($record), $data['version']);
+                $this->protectYears($section, $record);
                 if ($section === 'teachers') {
                     if ($record->teacher?->directedGroups()->exists()) {
                         throw ValidationException::withMessages(['catalog' => 'Reasigna la dirección de los grupos antes de eliminar al profesor.']);
                     }
                     $record->teacher?->delete();
                 }
-                if ($section === 'curriculum' && TeachingAssignment::where('subject_id', $record->subject_id)->whereHas('group', fn ($q) => $q->where('grade_id', $record->grade_id))->exists()) {
+                if ($section === 'curriculum' && $this->curriculumInUse($record)) {
                     throw ValidationException::withMessages(['catalog' => 'La materia tiene carga académica en este grado.']);
                 }
                 $record->delete();
+                if ($section === 'curriculum') {
+                    AuditOperation::record('year_subjects', $record->id, 'delete', $record->getRawOriginal(), null, AcademicYear::findOrFail($record->academic_year_id));
+                }
             });
         } catch (QueryException $exception) {
             if (! str_contains($exception->getMessage(), 'FOREIGN KEY constraint failed')) {

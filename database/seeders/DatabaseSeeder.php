@@ -59,6 +59,11 @@ class DatabaseSeeder extends Seeder
                 $grade = Grade::create(['name' => $name, 'numeric_level' => $level]);
                 foreach ($subjects as [$subject, $hours]) {
                     $grade->subjects()->attach($subject, ['weekly_hours' => $hours]);
+                    $year->curriculum()->create([
+                        'grade_id' => $grade->id, 'subject_id' => $subject->id, 'grade_name' => $grade->name,
+                        'grade_level' => $grade->numeric_level, 'subject_name' => $subject->name,
+                        'area_name' => $subject->area_name, 'weekly_hours' => $hours,
+                    ]);
                 }
                 foreach ($level < 11 ? [1, 2] : [1] as $section) {
                     $director = $level === 10 ? $teachers[0] : $teachers[($level + $section) % 3];
