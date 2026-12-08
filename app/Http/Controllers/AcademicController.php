@@ -12,10 +12,11 @@ use App\Models\Score;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeachingAssignment;
+use App\Services\AuditOperation;
 use App\Services\GroupReport;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AcademicController extends Controller
@@ -120,28 +121,65 @@ class AcademicController extends Controller
         return $this->saveRows($request, $group, $period, DirectorObservation::class, [], ['behavior_score', 'general_observation']);
     }
 
-    private function saveRows(AcademicRowsRequest $request, Group $group, Period $period, string $model, array $context, array $fields)
+    private function saveRows(AcademicRowsRequest $request, Group $group, Period $period, string $model, array $context, array $fields): JsonResponse
     {
         $rows = $request->validated('rows');
-        DB::transaction(function () use ($group, $period, $model, $context, $fields, $rows) {
-            abort_unless($period->fresh()->is_active && $group->academicYear()->where('is_current', true)->exists(), 403);
+        $reason = $request->validated('reason');
+        $revisions = AuditOperation::run($request->user(), $reason, count($rows), function () use ($request, $group, $period, $model, $context, $fields, $rows, $reason) {
+            $period = $period->fresh();
+            $group = $group->fresh();
+            abort_unless($period && $group && $period->academic_year_id === $group->academic_year_id, 404);
+            abort_unless($period->is_active && $group->academicYear()->where('is_current', true)->exists(), 403);
+
+            if ($model === Score::class) {
+                $assignment = $request->route('assignment')->fresh();
+                abort_unless($assignment && $assignment->group_id === $group->id && $assignment->subject_id === $context['subject_id'], 409, 'La carga académica cambió. Recarga la planilla.');
+                $this->canGrade($request, $assignment);
+            } else {
+                $this->canDirect($request, $group);
+            }
+
             $ids = $group->enrollments()->where('status', 'active')->whereIn('id', array_keys($rows))->pluck('id')->all();
             if (array_diff(array_keys($rows), $ids) !== []) {
                 throw ValidationException::withMessages(['rows' => 'Una o más matrículas no pertenecen al grupo activo.']);
             }
+
+            $query = $model::where('period_id', $period->id)->where($context)->whereIn('enrollment_id', $ids);
+            $existing = $query->get()->keyBy('enrollment_id');
             $now = now();
             $records = [];
             foreach ($rows as $id => $row) {
+                $previous = $existing->get($id);
+                abort_unless((int) $row['revision'] === ($previous?->revision ?? 0), 409, 'Otra persona modificó al menos una fila. Recarga la planilla para revisar los cambios. Este envío no se guardó.');
+
                 $values = [];
                 foreach ($fields as $field) {
-                    $values[$field] = $row[$field] ?? null;
+                    $values[$field] = match ($field) {
+                        'numeric_score', 'behavior_score' => (float) $row[$field],
+                        'absences' => (int) $row[$field],
+                        default => $row[$field] ?? null,
+                    };
+                }
+                if ($previous && ! $previous->fill($values)->isDirty($fields)) {
+                    continue;
                 }
                 $records[] = ['enrollment_id' => $id, 'period_id' => $period->id, ...$context, ...$values, 'created_at' => $now, 'updated_at' => $now];
             }
-            $model::upsert($records, ['enrollment_id', ...array_keys($context), 'period_id'], [...$fields, 'updated_at']);
+
+            if ($records !== []) {
+                if ($period->consolidated_at !== null && $reason === null) {
+                    throw ValidationException::withMessages(['reason' => 'Escribe el motivo para corregir resultados de un período consolidado.']);
+                }
+                $model::upsert($records, ['enrollment_id', ...array_keys($context), 'period_id'], [...$fields, 'updated_at']);
+            }
+
+            return $query->pluck('revision', 'enrollment_id');
         });
 
-        return response()->json(['message' => count($rows) === 1 ? 'Fila guardada.' : 'Cambios guardados.']);
+        return response()->json([
+            'message' => count($rows) === 1 ? 'Fila guardada.' : 'Cambios guardados.',
+            'revisions' => $revisions,
+        ]);
     }
 
     public function download(Request $request, GroupReport $report, Group $group, Period $period, ?Enrollment $enrollment = null)

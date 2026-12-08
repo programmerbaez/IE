@@ -24,6 +24,12 @@ Alpine.data('academicGrid', () => ({
             this.$dispatch('notice', { message: 'No hay cambios pendientes.' });
             return;
         }
+        const reason = this.form.elements.reason;
+        if (reason && !reason.value.trim()) {
+            this.$dispatch('notice', { message: 'Escribe el motivo de la corrección.', error: true });
+            reason.focus();
+            return;
+        }
         const rows = {};
         for (const item of selected) {
             const fields = [...item.querySelectorAll('[data-field]')];
@@ -33,7 +39,10 @@ Alpine.data('academicGrid', () => ({
                 (validScore(score.value) ? fields.find((field) => !field.checkValidity()) : score)?.focus();
                 return;
             }
-            rows[item.dataset.row] = Object.fromEntries(fields.map((field) => [field.dataset.field, field.value]));
+            rows[item.dataset.row] = {
+                ...Object.fromEntries(fields.map((field) => [field.dataset.field, field.value])),
+                revision: Number(item.dataset.revision),
+            };
         }
 
         this.busy = true;
@@ -46,15 +55,17 @@ Alpine.data('academicGrid', () => ({
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 },
-                body: JSON.stringify({ rows }),
+                body: JSON.stringify({ rows, reason: reason?.value.trim() || null }),
             });
             const result = await response.json();
             if (!response.ok) {
+                if (response.status === 409) throw new Error(result.message);
                 const validation = Object.values(result.errors ?? {}).flat()[0];
                 throw new Error(validation ?? (response.status === 403 ? 'No tienes permiso o el período ya está cerrado.' : 'No se guardaron los cambios. Verifica tu sesión.'));
             }
             for (const item of selected) {
                 const matches = [...item.querySelectorAll('[data-field]')].every((field) => field.value === rows[item.dataset.row][field.dataset.field]);
+                item.dataset.revision = result.revisions[item.dataset.row];
                 if (matches) delete item.dataset.dirty;
             }
             this.$dispatch('notice', { message: result.message });

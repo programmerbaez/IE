@@ -34,6 +34,9 @@ class CatalogRequest extends FormRequest
             $rules[$field][] = $rule;
         }
 
+        $rules['reason'] = ['nullable', 'string', 'max:1000'];
+        $rules['version'] = [$id ? 'required' : 'nullable', 'string', 'size:64'];
+
         return $rules;
     }
 

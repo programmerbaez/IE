@@ -10,13 +10,18 @@
         <p class="card empty">Este año lectivo aún no tiene períodos.</p>
     @else
         <form x-data="academicGrid" data-url="{{ route('sheets.update', [$assignment, $period]) }}" @submit.prevent="save()" novalidate>
+            @if($editable && $period->consolidated_at !== null)
+                <label class="audit-reason">Motivo de la corrección
+                    <textarea name="reason" rows="2" maxlength="1000" required></textarea>
+                </label>
+            @endif
             <section class="card scroll-table">
                 <table class="sheet-table">
                     <thead><tr><th>Estudiante</th><th>Nota</th><th>Desempeño</th><th>Fallas</th><th>Observación</th>@if($editable)<th>Guardar fila</th>@endif</tr></thead>
                     <tbody>
                         @forelse($enrollments as $enrollment)
                             @php $score = $enrollment->scores->first(); @endphp
-                            <tr data-row="{{ $enrollment->id }}" x-data="{ score: @js($score?->numeric_score !== null ? number_format($score->numeric_score, 1, '.', '') : '') }" @input="$el.dataset.dirty = 'true'">
+                            <tr data-row="{{ $enrollment->id }}" data-revision="{{ $score?->revision ?? 0 }}" x-data="{ score: @js($score?->numeric_score !== null ? number_format($score->numeric_score, 1, '.', '') : '') }" @input="$el.dataset.dirty = 'true'">
                                 <th scope="row">{{ $enrollment->student->display_name }}</th>
                                 <td><input class="number-field" type="number" min="1" max="5" step="0.1" data-field="numeric_score" x-model="score"
                                            :aria-invalid="score !== '' && !validScore(score)" :class="{ invalid: score !== '' && !validScore(score) }"

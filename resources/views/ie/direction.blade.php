@@ -16,6 +16,11 @@
             @endif
         </div>
         <form x-data="academicGrid" data-url="{{ route('direction.update', [$group, $period]) }}" @submit.prevent="save()" novalidate>
+            @if($editable && $period->consolidated_at !== null)
+                <label class="audit-reason">Motivo de la corrección
+                    <textarea name="reason" rows="2" maxlength="1000" required></textarea>
+                </label>
+            @endif
             <section class="card scroll-table">
                 <table class="sheet-table">
                     <thead><tr>
@@ -28,11 +33,17 @@
                         @forelse($reports as $report)
                             @php $note = $report['directorNote']; @endphp
                             @php $student = $report['enrollment']->student; @endphp
-                            <tr data-row="{{ $report['enrollment']->id }}" @input="$el.dataset.dirty = 'true'">
+                            <tr data-row="{{ $report['enrollment']->id }}" data-revision="{{ $note?->revision ?? 0 }}" @input="$el.dataset.dirty = 'true'">
                                 <th scope="row">{{ $student->display_name }}</th>
                                 @foreach($subjects as $subject)
-                                    @php $score = $report['scores']->get($subject->id)?->get($period->id)?->numeric_score; @endphp
-                                    <td>{{ $score === null ? '—' : number_format($score, 1) }}</td>
+                                    @php $score = $report['scores']->get($subject->id)?->get($period->id); @endphp
+                                    <td>
+                                        @if($score && auth()->user()->role === 'admin')
+                                            <a class="audit-score-link" href="{{ route('audit.score', $score) }}" aria-label="Historial de {{ $subject->name }} de {{ $student->display_name }}">{{ number_format($score->numeric_score, 1) }}</a>
+                                        @else
+                                            {{ $score ? number_format($score->numeric_score, 1) : '—' }}
+                                        @endif
+                                    </td>
                                 @endforeach
                                 <td>{{ $report['average'] === null ? '—' : number_format($report['average'], 1) }}{{ !$report['complete'] && $report['average'] !== null ? '*' : '' }}</td>
                                 <td>{{ $report['rank'] ?? '—' }}</td>

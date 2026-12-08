@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Models\DirectorObservation;
 use App\Models\Group;
 use App\Models\Period;
+use App\Models\Score;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Services\AcademicCatalog;
+use App\Services\AuditOperation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -38,10 +41,11 @@ class AcademicTest extends TestCase
     {
         $year = Period::firstOrFail()->academicYear;
         $url = route('catalog.weights', $year);
+        $version = AuditOperation::version(...$year->periods()->orderBy('number')->get());
         $this->actingAs(User::where('role', 'admin')->firstOrFail());
-        $this->post($url, ['weights' => [1 => 20, 2 => 20, 3 => 20, 4 => 20]])->assertSessionHasErrors('weights');
+        $this->post($url, ['version' => $version, 'weights' => [1 => 20, 2 => 20, 3 => 20, 4 => 20]])->assertSessionHasErrors('weights');
         $this->assertSame([25, 25, 25, 25], $year->periods()->orderBy('number')->pluck('weight')->all());
-        $this->post($url, ['weights' => [1 => 20, 2 => 20, 3 => 30, 4 => 30]])->assertSessionHasNoErrors();
+        $this->post($url, ['version' => $version, 'weights' => [1 => 20, 2 => 20, 3 => 30, 4 => 30]])->assertSessionHasNoErrors();
         $this->assertSame([20, 20, 30, 30], $year->periods()->orderBy('number')->pluck('weight')->all());
     }
 
@@ -54,15 +58,17 @@ class AcademicTest extends TestCase
         $students = $group->enrollments()->limit(2)->pluck('id');
         $otherStudent = Group::where('code', '501')->firstOrFail()->enrollments()->firstOrFail();
         $url = route('sheets.update', [$assignment, $period]);
+        $revisions = Score::where('subject_id', $assignment->subject_id)->where('period_id', $period->id)->whereIn('enrollment_id', $students)->pluck('revision', 'enrollment_id');
         $row = ['numeric_score' => '4.6', 'absences' => '2', 'observation' => 'Buen trabajo'];
         $this->actingAs($juan)->get(route('sheets.show', [$assignment, $period]))->assertOk()->assertSee('Guardar cambios');
-        $this->putJson($url, ['rows' => [$students[0] => $row]])->assertOk();
-        $this->putJson($url, ['rows' => [$students[0] => $row, $students[1] => $row]])->assertOk();
+        $firstSave = $this->putJson($url, ['rows' => [$students[0] => $row + ['revision' => $revisions[$students[0]]]]])->assertOk();
+        $firstRow = $row + ['revision' => $firstSave->json('revisions.'.$students[0])];
+        $this->putJson($url, ['rows' => [$students[0] => $firstRow, $students[1] => $row + ['revision' => $revisions[$students[1]]]]])->assertOk();
         $this->assertDatabaseHas('scores', ['enrollment_id' => $students[1], 'period_id' => $period->id, 'subject_id' => $assignment->subject_id, 'numeric_score' => 4.6, 'absences' => 2]);
-        $this->putJson($url, ['rows' => [$students[0] => ['numeric_score' => '4.65'] + $row]])->assertUnprocessable();
-        $this->putJson($url, ['rows' => [$students[0] => ['numeric_score' => '1.1'] + $row, $otherStudent->id => $row]])->assertUnprocessable();
+        $this->putJson($url, ['rows' => [$students[0] => ['numeric_score' => '4.65'] + $firstRow]])->assertUnprocessable();
+        $this->putJson($url, ['rows' => [$students[0] => ['numeric_score' => '1.1'] + $firstRow, $otherStudent->id => $row + ['revision' => 1]]])->assertUnprocessable();
         $this->assertDatabaseHas('scores', ['enrollment_id' => $students[0], 'subject_id' => $assignment->subject_id, 'period_id' => $period->id, 'numeric_score' => 4.6]);
-        $this->putJson(route('sheets.update', [$assignment, Period::where('number', 1)->firstOrFail()]), ['rows' => [$students[0] => $row]])->assertForbidden();
+        $this->putJson(route('sheets.update', [$assignment, Period::where('number', 1)->firstOrFail()]), ['rows' => [$students[0] => $firstRow]])->assertForbidden();
         $other = TeachingAssignment::where('teacher_id', '!=', $juan->teacher->id)->firstOrFail();
         $this->get(route('sheets.show', $other))->assertForbidden();
         $this->get(route('catalog.index', 'groups'))->assertForbidden();
@@ -78,6 +84,7 @@ class AcademicTest extends TestCase
         $this->get(route('direction.show', [$group, $period]))->assertOk()->assertSee('Boletines del grupo');
         $this->putJson(route('direction.update', [$group, $period]), ['rows' => [$enrollment->id => [
             'behavior_score' => '4.5', 'general_observation' => 'Buen desempeño.',
+            'revision' => DirectorObservation::whereBelongsTo($enrollment)->whereBelongsTo($period)->value('revision'),
         ]]])->assertOk();
         $this->assertDatabaseHas('director_observations', ['enrollment_id' => $enrollment->id, 'period_id' => $period->id, 'behavior_score' => 4.5]);
         foreach ([[$group, $period, $enrollment], [$group, $period]] as $parameters) {

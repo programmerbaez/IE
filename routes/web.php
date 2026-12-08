@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AcademicController;
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\AcademicAccess;
@@ -25,6 +26,10 @@ Route::middleware(['auth', AcademicAccess::class.':teacher'])->group(function ()
 });
 
 Route::middleware(['auth', AcademicAccess::class.':admin'])->prefix('gestion')->group(function () {
+    Route::get('/auditoria', [AuditController::class, 'index'])->name('audit.index');
+    Route::get('/auditoria/exportar', [AuditController::class, 'export'])->name('audit.export');
+    Route::get('/auditoria/calificaciones/{scoreId}', [AuditController::class, 'score'])->whereNumber('scoreId')->name('audit.score');
+    Route::get('/auditoria/calificaciones/{scoreId}/exportar', [AuditController::class, 'export'])->whereNumber('scoreId')->name('audit.score.export');
     Route::post('/periodos/pesos/{year}', [CatalogController::class, 'saveWeights'])->name('catalog.weights');
     Route::get('/{section}/{id?}', [CatalogController::class, 'index'])->whereNumber('id')->name('catalog.index');
     Route::post('/{section}/{id?}', [CatalogController::class, 'save'])->whereNumber('id')->name('catalog.save');

@@ -42,12 +42,16 @@
             @endif
             <form method="post" action="{{ route('catalog.save', ['section' => $section, 'id' => $record?->id]) }}" class="editor-form">
                 @csrf
+                @if($version)<input type="hidden" name="version" value="{{ $version }}">@endif
                 @foreach($fields as $name => $field)
                     @php
                         [$label, $rules] = $field;
                         $type = $field[2] ?? 'text';
                         $value = $record && in_array($name, ['title','specialty'], true) ? $record->teacher?->{$name} : $record?->{$name};
-                        $value = old($name, $value ?? match($name) {'is_current','is_active' => $section === 'teachers' ? 1 : 0, 'status' => 'active', 'weight' => 25, default => null});
+                        $value ??= match($name) {'is_current','is_active' => $section === 'teachers' ? 1 : 0, 'status' => 'active', 'weight' => 25, default => null};
+                        if (!$errors->has('version')) {
+                            $value = old($name, $value);
+                        }
                         $required = str_starts_with($rules, 'required') || ($name === 'password' && !$record);
                     @endphp
                     <label>{{ $label }}
@@ -64,6 +68,11 @@
                         @endif
                     </label>
                 @endforeach
+                @if($section === 'periods' && $record?->consolidated_at !== null && !$record->is_active)
+                    <label>Motivo de reapertura
+                        <textarea name="reason" rows="2" maxlength="1000">{{ $errors->has('version') ? '' : old('reason') }}</textarea>
+                    </label>
+                @endif
                 <div class="toolbar"><button class="primary"><x-lucide-save class="icon"/> Guardar</button>
                     @if($record)<a class="soft" href="{{ route('catalog.index', $section) }}">Cancelar</a>@endif
                 </div>
@@ -71,6 +80,7 @@
             @if($record)
                 <form class="delete-form" method="post" action="{{ route('catalog.destroy', [$section, $record]) }}" x-data @submit="if (!confirm('¿Eliminar este registro?')) $event.preventDefault()">
                     @csrf @method('DELETE')
+                    <input type="hidden" name="version" value="{{ $version }}">
                     <button class="danger"><x-lucide-trash-2 class="icon"/> Eliminar registro</button>
                 </form>
             @endif
@@ -83,6 +93,7 @@
             @foreach($periodWeights as $year)
                 <form class="editor-form weights-form" method="post" action="{{ route('catalog.weights', $year) }}">
                     @csrf
+                    <input type="hidden" name="version" value="{{ \App\Services\AuditOperation::version(...$year->periods) }}">
                     <strong>{{ $year->year }}</strong>
                     @foreach($year->periods as $item)
                         <label>P{{ $item->number }} (%)

@@ -25,7 +25,9 @@ class AcademicRowsRequest extends FormRequest
 
         return [
             'rows' => ['required', 'array', 'min:1'],
-            'rows.*' => $director ? 'array:behavior_score,general_observation' : 'array:numeric_score,absences,observation',
+            'reason' => ['nullable', 'string', 'max:1000'],
+            'rows.*' => $director ? 'array:behavior_score,general_observation,revision' : 'array:numeric_score,absences,observation,revision',
+            'rows.*.revision' => ['required', 'integer', 'min:0'],
             ...($director ? [
                 'rows.*.behavior_score' => $score,
                 'rows.*.general_observation' => $text,

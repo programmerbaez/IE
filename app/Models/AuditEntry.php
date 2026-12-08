@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class AuditEntry extends Model
+{
+    public $timestamps = false;
+
+    public const ENTITIES = [
+        'scores' => 'Calificaciones',
+        'director_observations' => 'Convivencia',
+        'periods' => 'Períodos',
+        'academic_years' => 'Años lectivos',
+        'enrollments' => 'Matrículas',
+        'teacher_subject_group' => 'Carga académica',
+        'grade_subject' => 'Plan de estudios',
+        'groups' => 'Grupos y dirección',
+        'users' => 'Cuentas',
+        'teachers' => 'Profesores',
+        'grades' => 'Grados',
+        'subjects' => 'Materias',
+        'students' => 'Estudiantes',
+    ];
+
+    public const ACTIONS = [
+        'create' => 'Creación', 'update' => 'Modificación', 'delete' => 'Eliminación',
+        'open' => 'Apertura', 'close' => 'Cierre', 'reopen' => 'Reapertura',
+        'weight' => 'Ponderación', 'retire' => 'Retiro', 'transfer' => 'Cambio de grupo',
+        'reassign' => 'Reasignación', 'activate' => 'Activación', 'deactivate' => 'Desactivación',
+        'role' => 'Cambio de rol',
+    ];
+
+    public const FIELD_LABELS = [
+        'academic_year_id' => 'Año lectivo (ID)', 'absences' => 'Fallas', 'area_name' => 'Área',
+        'behavior_score' => 'Convivencia', 'code' => 'Código', 'director_teacher_id' => 'Director de curso (ID)',
+        'enrollment_id' => 'Matrícula (ID)', 'general_observation' => 'Observación general',
+        'grade_id' => 'Grado (ID)', 'group_id' => 'Grupo (ID)', 'is_active' => 'Activo',
+        'is_current' => 'Vigente', 'name' => 'Nombre', 'number' => 'Número',
+        'numeric_level' => 'Nivel', 'numeric_score' => 'Nota', 'observation' => 'Observación',
+        'period_id' => 'Período (ID)', 'role' => 'Rol', 'specialty' => 'Especialidad',
+        'status' => 'Estado', 'student_id' => 'Estudiante (ID)', 'subject_id' => 'Materia (ID)',
+        'teacher_id' => 'Profesor (ID)', 'title' => 'Título', 'user_id' => 'Usuario (ID)',
+        'weekly_hours' => 'Horas semanales', 'weight' => 'Peso (%)', 'year' => 'Año',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'before_values' => 'array',
+            'after_values' => 'array',
+            'academic_context' => 'array',
+        ];
+    }
+}
