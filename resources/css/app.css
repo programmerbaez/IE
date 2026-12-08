@@ -142,3 +142,7 @@ tbody tr:hover, tr.editing { background: #f6f9ff; }
 .attendance-table tr[data-dirty=true] { background: #fff7e5; }
 .attendance-actions { justify-content: flex-start; align-items: end; }
 .attendance-actions .editor-form { margin: 0; min-width: min(100%, 250px); }
+
+.landing-card { width: min(100%, 640px); padding: clamp(24px, 7vw, 60px); }
+.landing-card h1 { margin: 20px 0 8px; }
+.landing-description { color: var(--secondary); margin: 12px 0 24px; max-width: 42ch; }

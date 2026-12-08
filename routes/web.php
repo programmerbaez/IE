@@ -10,7 +10,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\AcademicAccess;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'));
+Route::view('/', 'ie.home')->name('home');
 
 Route::middleware(['auth', AcademicAccess::class.':admin,teacher'])->group(function () {
     Route::prefix('asistencia')->name('attendance.')->group(function () {
