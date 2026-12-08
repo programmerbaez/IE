@@ -131,3 +131,7 @@ Abre **Portal y acudientes** como coordinación. Los contactos históricos se co
 5. Con permiso, las familias pueden enviar una solicitud de justificación. Queda pendiente de revisión y conserva el adjunto opcional en el disco privado. Coordinación descarga los adjuntos desde el flujo institucional.
 
 La desactivación, el restablecimiento y la revocación invalidan las sesiones previas mediante una versión de sesión. La recuperación por correo depende de una conexión de correo configurada. Con el modo local de registro, la recuperación del portal se solicita a coordinación. Los horarios muestran siete días de la matrícula activa y las observaciones requieren publicación. La institución debe definir sus procedimientos de verificación, conservación y entrega de credenciales y boletines.
+
+## Portada institucional
+
+Configura `SCHOOL_NAME` en `.env`. Para mostrar un logotipo propio, coloca el archivo en `public/` y define `SCHOOL_LOGO` como ruta relativa, por ejemplo `images/escudo.svg`. La portada usa un icono de IE cuando el archivo falta. El selector de apariencia conserva la preferencia de este navegador y solo se aplica a la portada. Las cinco vistas del ejemplo usan datos ficticios y funcionan mediante enlaces cuando JavaScript está deshabilitado.
