@@ -13,6 +13,8 @@ use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeachingAssignment;
 use App\Models\YearSubject;
+use App\Services\AttendanceRegister;
+use App\Services\AttendanceSummary;
 use App\Services\AuditOperation;
 use App\Services\GroupReport;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -94,7 +96,14 @@ class AcademicController extends Controller
         $scale = $group->academicYear->assessmentPolicy()['scale'] ?? null;
         $subjectName = YearSubject::forGroup($group)->where('subject_id', $assignment->subject_id)->value('subject_name') ?? $assignment->subject->name;
 
-        return view('ie.sheet', compact('assignment', 'group', 'period', 'periods', 'enrollments', 'scale', 'subjectName'));
+        $attendance = app(AttendanceSummary::class);
+        $context = $attendance->context($period ? [$period->id] : [], $enrollments->modelKeys());
+        $source = $period ? ($context['rules']->get($period->id)?->source ?? 'manual') : 'manual';
+        $calculated = $source === 'manual' ? [] : $enrollments->mapWithKeys(fn ($enrollment): array => [
+            $enrollment->id => $attendance->count($context, $enrollment->id, $period->id, $source === 'daily' ? 0 : $assignment->subject_id, null),
+        ])->all();
+
+        return view('ie.sheet', compact('assignment', 'group', 'period', 'periods', 'enrollments', 'scale', 'subjectName', 'source', 'calculated'));
     }
 
     public function saveSheet(AcademicRowsRequest $request, TeachingAssignment $assignment, Period $period)
@@ -104,7 +113,7 @@ class AcademicController extends Controller
 
         return $this->saveRows(
             $request, $assignment->group, $period, Score::class,
-            ['subject_id' => $assignment->subject_id], ['numeric_score', 'absences', 'observation'],
+            ['subject_id' => $assignment->subject_id], ['numeric_score', 'absences', 'observation', 'manual_absences_recorded'],
         );
     }
 
@@ -152,6 +161,8 @@ class AcademicController extends Controller
             $existing = $query->get()->keyBy('enrollment_id');
             $now = now();
             $records = [];
+            $provenance = [];
+            $manual = $model !== Score::class || (app(AttendanceRegister::class)->rule($period->id)?->source ?? 'manual') === 'manual';
             foreach ($rows as $id => $row) {
                 $previous = $existing->get($id);
                 abort_unless((int) $row['revision'] === ($previous?->revision ?? 0), 409, 'Otra persona modificó al menos una fila. Recarga la planilla para revisar los cambios. Este envío no se guardó.');
@@ -160,12 +171,26 @@ class AcademicController extends Controller
                 foreach ($fields as $field) {
                     $values[$field] = match ($field) {
                         'numeric_score', 'behavior_score' => (float) $row[$field],
-                        'absences' => (int) $row[$field],
+                        'absences' => $manual ? (int) ($row[$field] ?? 0) : ($previous?->absences ?? 0),
+                        'manual_absences_recorded' => (int) ($manual || (bool) $previous?->manual_absences_recorded),
                         default => $row[$field] ?? null,
                     };
                 }
-                if ($previous && ! $previous->fill($values)->isDirty($fields)) {
-                    continue;
+                if ($model === Score::class && $manual && ! isset($row['absences'])) {
+                    throw ValidationException::withMessages(['rows' => 'Indica las fallas manuales de cada fila.']);
+                }
+                if ($previous) {
+                    $previous->fill($values);
+                    if (! $previous->isDirty($fields)) {
+                        continue;
+                    }
+                    if ($model === Score::class && array_keys($previous->getDirty()) === ['manual_absences_recorded']) {
+                        $values['revision'] = $previous->revision + 1;
+                        $provenance[] = $previous->id;
+                    }
+                }
+                if ($model === Score::class) {
+                    $values['revision'] ??= $previous?->revision ?? 1;
                 }
                 $records[] = ['enrollment_id' => $id, 'period_id' => $period->id, ...$context, ...$values, 'created_at' => $now, 'updated_at' => $now];
             }
@@ -174,7 +199,12 @@ class AcademicController extends Controller
                 if ($period->consolidated_at !== null && $reason === null) {
                     throw ValidationException::withMessages(['reason' => 'Escribe el motivo para corregir resultados de un período consolidado.']);
                 }
-                $model::upsert($records, ['enrollment_id', ...array_keys($context), 'period_id'], [...$fields, 'updated_at']);
+                $model::upsert($records, ['enrollment_id', ...array_keys($context), 'period_id'],
+                    [...$fields, ...($model === Score::class ? ['revision'] : []), 'updated_at']);
+                foreach ($provenance as $scoreId) {
+                    AuditOperation::record('scores', $scoreId, 'update', ['manual_absences_recorded' => 0],
+                        ['manual_absences_recorded' => 1], $group->academicYear, $group, $period);
+                }
             }
 
             return $query->pluck('revision', 'enrollment_id');

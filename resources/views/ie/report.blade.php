@@ -41,7 +41,7 @@
         <table><thead><tr>
             <th>Materia</th><th>Horas/sem.</th>
             @foreach($periods as $item)<th class="center">P{{ $item->number }}</th>@endforeach
-            <th>Nota actual</th><th>Desempeño</th><th>Fallas</th>@if($final)<th>Definitiva</th>@endif
+            <th>Nota actual</th><th>Desempeño</th><th>{{ $absenceSource === 'class' ? 'Fallas (clases)' : 'Fallas' }}</th>@if($final)<th>Definitiva</th>@endif
         </tr></thead><tbody>
             @foreach($subjects as $subject)
                 @php $current = $report['scores']->get($subject->subject_id)?->get($period->id); @endphp
@@ -53,7 +53,7 @@
                     @endforeach
                     <td class="center">{{ $current ? number_format($current->numeric_score, 1) : '—' }}</td>
                     <td>{{ $current ? \App\Services\Performance::label($current->numeric_score, $policy['scale'] ?? null) : '—' }}</td>
-                    <td class="center">{{ $current?->absences ?? '—' }}</td>
+                    <td class="center">{{ $report['absence_by_subject'][$subject->subject_id] ?? '—' }}</td>
                     @if($final)<td class="center">{{ $final['snapshot']['subjects'][$subject->subject_id]['final'] ?? '—' }}</td>@endif
                 </tr>
             @endforeach
@@ -63,6 +63,11 @@
         @if($final)
             <p><strong>Promedio general anual</strong> {{ $final['snapshot']['average'] ?? '—' }}
                 &nbsp;&nbsp; <strong>Resultado</strong> {{ \App\Services\AnnualResults::OUTCOMES[$final['outcome']] }}</p>
+        @endif
+        @if($absenceSource === 'daily')
+            <p><strong>Fallas por jornada</strong> {{ $report['daily_absences'] ?? 'Pendiente de registro' }}</p>
+        @elseif($absenceSource === 'class')
+            <p>Fuente de fallas: asistencia por clase. Un guion indica un registro incompleto o sin sesiones.</p>
         @endif
         <p><strong>Convivencia</strong> {{ $report['directorNote'] ? number_format($report['directorNote']->behavior_score, 1) : 'Pendiente' }}</p>
         <h2>Observación del director de curso</h2>

@@ -47,10 +47,12 @@ class AnnualResults
         $recoveries = DB::table('academic_recoveries')->whereIn('enrollment_id', $enrollments->modelKeys())->orderBy('id')->get()
             ->groupBy(['enrollment_id', 'year_subject_id']);
         $decisions = DB::table('promotion_decisions')->whereIn('enrollment_id', $enrollments->modelKeys())->get()->keyBy('enrollment_id');
+        $attendance = app(AttendanceSummary::class);
+        $attendanceContext = $attendance->context($periods->modelKeys(), $enrollments->modelKeys());
         $items = [];
         foreach ($enrollments as $enrollment) {
             $plan = $plans->get($enrollment->group->grade_id, collect());
-            $item = $this->student($enrollment, $plan, $periods, $weightsValid ? $policy : null, $recoveries->get($enrollment->id, collect()));
+            $item = $this->student($enrollment, $plan, $periods, $weightsValid ? $policy : null, $recoveries->get($enrollment->id, collect()), $attendanceContext, $attendance);
             $decision = $decisions->get($enrollment->id);
             $item['decision'] = $decision?->basis === $item['basis'] ? $decision->outcome : null;
             $item['decision_reason'] = $item['decision'] !== null ? $decision->reason : null;
@@ -63,7 +65,7 @@ class AnnualResults
         return compact('policy', 'periods', 'issues', 'items', 'signature');
     }
 
-    private function student(Enrollment $enrollment, Collection $plan, Collection $periods, ?array $policy, Collection $recoveries): array
+    private function student(Enrollment $enrollment, Collection $plan, Collection $periods, ?array $policy, Collection $recoveries, array $attendanceContext, AttendanceSummary $attendance): array
     {
         $group = $enrollment->group;
         $level = $plan->first()?->grade_level ?? $group->grade->numeric_level;
@@ -87,12 +89,19 @@ class AnnualResults
             $notes = $scores->get($subject->subject_id, collect());
             $result = $subject->only(['id', 'subject_id', 'subject_name', 'area_name', 'weekly_hours']);
             $result['period_scores'] = $periods->mapWithKeys(fn ($period): array => [$period->number => $notes->get($period->id)?->numeric_score])->all();
-            $result['period_detail'] = $periods->mapWithKeys(function ($period) use ($notes): array {
+            $result['period_detail'] = $periods->mapWithKeys(function ($period) use ($notes, $attendance, $attendanceContext, $enrollment, $subject): array {
                 $score = $notes->get($period->id);
 
-                return [$period->number => $score?->only('numeric_score', 'absences', 'observation')];
+                return [$period->number => [
+                    'numeric_score' => $score?->numeric_score, 'observation' => $score?->observation,
+                    'absences' => $attendance->count($attendanceContext, $enrollment->id, $period->id, $subject->subject_id,
+                        $score?->manual_absences_recorded ? $score->absences : null),
+                    'absence_source' => $attendanceContext['rules']->get($period->id)?->source ?? 'manual',
+                ]];
             })->all();
-            $result['absences'] = $notes->sum('absences');
+            $subjectAbsences = collect($result['period_detail'])->pluck('absences');
+            $result['absences'] = collect($result['period_detail'])->pluck('absence_source')->unique()->count() === 1
+                && ! $subjectAbsences->containsStrict(null) ? $subjectAbsences->sum() : null;
             $missing = $periods->reject(fn ($period): bool => $notes->has($period->id))->pluck('number')->all();
             if ($subject->weekly_hours === null) {
                 $issues[] = $subject->subject_name.': intensidad horaria sin confirmar.';
@@ -104,7 +113,22 @@ class AnnualResults
             $subjects[$subject->subject_id] = $result;
         }
 
-        $absenceCount = array_sum(array_column($subjects, 'absences'));
+        $absencePeriods = [];
+        foreach ($periods as $period) {
+            $source = $attendanceContext['rules']->get($period->id)?->source ?? 'manual';
+            $values = collect($subjects)->pluck('period_detail.'.$period->number.'.absences');
+            $absencePeriods[$period->number] = [
+                'source' => $source,
+                'count' => $source === 'daily' ? $attendance->count($attendanceContext, $enrollment->id, $period->id, 0, null)
+                    : ($values->isEmpty() || $values->containsStrict(null) ? null : $values->sum()),
+            ];
+        }
+        $counts = collect($absencePeriods)->pluck('count');
+        $absenceCount = collect($absencePeriods)->pluck('source')->unique()->count() === 1 && ! $counts->containsStrict(null)
+            ? $counts->sum() : null;
+        if (($policy['max_absences'] ?? null) !== null && $absenceCount === null && ! $retired) {
+            $issues[] = 'No se puede aplicar el máximo anual de fallas con registros incompletos o fuentes distintas.';
+        }
         $average = null;
         $failures = null;
         $criteria = [];
@@ -138,14 +162,14 @@ class AnnualResults
             }
         }
 
-        $basis = $this->fingerprint([$enrollment->id, $enrollment->status, $group->id, $level, $policy, $subjects, $criteria, $recommendation]);
+        $basis = $this->fingerprint([$enrollment->id, $enrollment->status, $group->id, $level, $policy, $subjects, $absencePeriods, $criteria, $recommendation]);
 
         return [
             'student_id' => $enrollment->student_id, 'student_name' => $enrollment->student->display_name,
             'student_full_name' => $enrollment->student->first_name.' '.$enrollment->student->last_name,
             'group_id' => $group->id, 'group_code' => $group->code,
             'grade_name' => $plan->first()?->grade_name ?? $group->grade->name, 'grade_level' => $level,
-            'subjects' => $subjects, 'average' => $average, 'absences' => $absenceCount, 'failures' => $failures,
+            'subjects' => $subjects, 'average' => $average, 'absences' => $absenceCount, 'absence_periods' => $absencePeriods, 'failures' => $failures,
             'issues' => $issues, 'criteria' => $criteria, 'recommendation' => $recommendation, 'basis' => $basis,
         ];
     }

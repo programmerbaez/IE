@@ -93,5 +93,84 @@ Alpine.data('promotionSelection', () => ({
     },
 }));
 
+
+Alpine.data('attendanceGrid', () => ({
+    busy: false,
+    dirty: 0,
+    initial: new WeakMap(),
+    init() {
+        for (const row of this.$root.querySelectorAll('[data-row]')) {
+            this.initial.set(row, this.values(row));
+        }
+    },
+    values(row) {
+        return {
+            status: row.querySelector('[name=status], [data-field=status]').value,
+            observation: row.querySelector('[data-field=observation]').value,
+        };
+    },
+    markDirty(row) {
+        const current = this.values(row);
+        const original = this.initial.get(row);
+        row.dataset.dirty = String(current.status !== original.status || current.observation !== original.observation);
+        this.dirty = this.$root.querySelectorAll('[data-dirty=true]').length;
+    },
+    hasChanges() {
+        return this.dirty > 0;
+    },
+    markPresent() {
+        for (const row of this.$root.querySelectorAll('[data-row]')) {
+            row.querySelector('[data-field=status]').value = 'present';
+            this.markDirty(row);
+        }
+    },
+    async save(row = null) {
+        if (this.busy || !this.$root.elements.reason) return;
+        const selected = row ? [row] : [...this.$root.querySelectorAll('[data-dirty=true]')];
+        if (!selected.length) {
+            this.$dispatch('notice', { message: 'No hay cambios pendientes.' });
+            return;
+        }
+        const reason = this.$root.elements.reason;
+        if (!reason.value.trim() && selected.some((row) => row.dataset.dirty === 'true' && (Number(row.dataset.revision) > 0 || reason.dataset.consolidated === '1'))) {
+            this.$dispatch('notice', { message: 'Indica el motivo de la corrección.', error: true });
+            reason.focus();
+            return;
+        }
+        const rows = Object.fromEntries(selected.map((row) => [row.dataset.row, {
+            ...this.values(row), revision: Number(row.dataset.revision),
+        }]));
+        this.busy = true;
+        try {
+            const response = await fetch(this.$root.dataset.url, {
+                method: 'PUT',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ rows, reason: reason.value.trim() || null }),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(Object.values(result.errors ?? {}).flat()[0] ?? result.message ?? 'No se pudo guardar la asistencia.');
+            }
+            for (const item of selected) {
+                const id = item.dataset.row;
+                item.dataset.revision = result.revisions[id];
+                this.initial.set(item, rows[id]);
+                this.markDirty(item);
+            }
+            if (!this.hasChanges()) reason.value = '';
+            this.$dispatch('notice', { message: result.message });
+        } catch (error) {
+            this.$dispatch('notice', { message: error instanceof SyntaxError ? 'Recarga la página para renovar tu sesión.' : error.message, error: true });
+        } finally {
+            this.busy = false;
+        }
+    },
+}));
+
 window.Alpine = Alpine;
 Alpine.start();

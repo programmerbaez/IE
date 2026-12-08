@@ -12,6 +12,7 @@ use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\TeachingAssignment;
 use App\Models\User;
+use App\Services\AttendanceRegister;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -88,6 +89,27 @@ class DatabaseSeeder extends Seeder
                         }
                     }
                 }
+            }
+            $period = $periods[1];
+            $day = today()->toDateString();
+            DB::table('attendance_period_rules')->insert([
+                'period_id' => $period->id, 'starts_on' => $day, 'ends_on' => today()->addDays(14)->toDateString(),
+                'daily_enabled' => true, 'class_enabled' => true, 'source' => 'manual',
+                'absence_states' => '["absent"]', 'alert_threshold' => 2,
+            ]);
+            $group = $year->groups()->where('code', '1001')->firstOrFail();
+            $director = $group->directorTeacher->user;
+            $register = app(AttendanceRegister::class);
+            $examples = $group->enrollments()->orderBy('id')->limit(3)->pluck('id');
+            $rows = [];
+            foreach (['present', 'absent', 'late'] as $index => $state) {
+                $rows[$examples[$index]] = ['status' => $state, 'revision' => 0];
+            }
+            foreach ([null, $subjects[0][0]->id] as $subject) {
+                $id = $register->create($director, $group, [
+                    'period_id' => $period->id, 'subject_id' => $subject, 'day' => $day, 'slot' => 1,
+                ]);
+                $register->save($director, DB::table('attendance_sessions')->find($id), $group, $rows, null);
             }
         });
     }

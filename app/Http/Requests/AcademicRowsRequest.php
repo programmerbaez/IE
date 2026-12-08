@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\AttendanceRegister;
 use Illuminate\Foundation\Http\FormRequest;
 
 class AcademicRowsRequest extends FormRequest
@@ -20,6 +21,7 @@ class AcademicRowsRequest extends FormRequest
     public function rules(): array
     {
         $director = $this->routeIs('direction.update');
+        $manual = $director || (app(AttendanceRegister::class)->rule($this->route('period')->id)?->source ?? 'manual') === 'manual';
         $score = ['required', 'numeric', 'between:1,5', 'regex:/^[1-5](?:\.[0-9])?$/D'];
         $text = ['nullable', 'string', 'max:2000'];
 
@@ -33,7 +35,7 @@ class AcademicRowsRequest extends FormRequest
                 'rows.*.general_observation' => $text,
             ] : [
                 'rows.*.numeric_score' => $score,
-                'rows.*.absences' => ['required', 'integer', 'between:0,999'],
+                'rows.*.absences' => [$manual ? 'required' : 'nullable', 'integer', 'between:0,999'],
                 'rows.*.observation' => $text,
             ]),
         ];

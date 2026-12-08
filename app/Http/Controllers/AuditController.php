@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditEntry;
+use App\Services\SpreadsheetCsv;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,12 +47,10 @@ class AuditController extends Controller
     {
         $query = $this->query($this->filters($request), $scoreId);
 
-        return response()->streamDownload(function () use ($query): void {
-            $output = fopen('php://output', 'wb');
-            fwrite($output, "\xEF\xBB\xBF");
-            $this->csv($output, ['ID', 'Fecha (UTC)', 'Usuario ID', 'Responsable', 'Acción', 'Entidad', 'Registro ID', 'Grupo ID', 'Grupo anterior ID', 'Período ID', 'Motivo', 'Antes', 'Después', 'Contexto', 'Correlación', 'Filas enviadas']);
+        return SpreadsheetCsv::download('auditoria-academica.csv', function ($output) use ($query): void {
+            SpreadsheetCsv::row($output, ['ID', 'Fecha (UTC)', 'Usuario ID', 'Responsable', 'Acción', 'Entidad', 'Registro ID', 'Grupo ID', 'Grupo anterior ID', 'Período ID', 'Motivo', 'Antes', 'Después', 'Contexto', 'Correlación', 'Filas enviadas']);
             foreach ($query->lazyByIdDesc(500) as $entry) {
-                $this->csv($output, [
+                SpreadsheetCsv::row($output, [
                     $entry->id, $entry->occurred_at, $entry->actor_id, $entry->actor_name,
                     AuditEntry::ACTIONS[$entry->action] ?? $entry->action,
                     AuditEntry::ENTITIES[$entry->entity] ?? $entry->entity, $entry->entity_id, $entry->group_id,
@@ -60,19 +59,7 @@ class AuditController extends Controller
                     $entry->getRawOriginal('academic_context'), $entry->correlation_id, $entry->batch_size,
                 ]);
             }
-            fclose($output);
-        }, 'auditoria-academica.csv', ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'private, no-store']);
-    }
-
-    private function csv($output, array $row): void
-    {
-        $safe = array_map(static function (mixed $value): string {
-            $text = (string) $value;
-            $formula = preg_match('/^(?:[\p{Z}\p{C}]*[=+\-@＝＋－＠]|[\t\r\n])/u', $text);
-
-            return $formula ? "'".$text : $text;
-        }, $row);
-        fputcsv($output, $safe, ',', '"', '');
+        });
     }
 
     private function filters(Request $request): array

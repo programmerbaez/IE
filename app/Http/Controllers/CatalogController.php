@@ -102,6 +102,9 @@ class CatalogController extends Controller
                 }
             });
         } catch (QueryException $exception) {
+            if (str_contains($exception->getMessage(), 'attendance membership conflict')) {
+                throw ValidationException::withMessages(['group_id' => 'El traslado o retiro coincide con asistencia o justificaciones ya registradas. Aplica el cambio cuando haya terminado ese intervalo.']);
+            }
             if (! str_contains($exception->getMessage(), 'constraint failed')) {
                 throw $exception;
             }

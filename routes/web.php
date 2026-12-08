@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AcademicController;
 use App\Http\Controllers\AnnualController;
+use App\Http\Controllers\AttendanceAdministrationController;
+use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ProfileController;
@@ -11,6 +13,27 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'));
 
 Route::middleware(['auth', AcademicAccess::class.':admin,teacher'])->group(function () {
+    Route::prefix('asistencia')->name('attendance.')->group(function () {
+        Route::get('/', [AttendanceController::class, 'index'])->name('index');
+        Route::get('/grupos/{group}', [AttendanceController::class, 'group'])->name('group');
+        Route::post('/grupos/{group}/planillas', [AttendanceController::class, 'start'])->name('start');
+        Route::get('/grupos/{group}/planillas/{session}', [AttendanceController::class, 'sheet'])->whereNumber('session')->name('sheet');
+        Route::put('/grupos/{group}/planillas/{session}', [AttendanceController::class, 'save'])->whereNumber('session')->name('save');
+        Route::get('/grupos/{group}/reportes', [AttendanceController::class, 'report'])->name('report');
+        Route::get('/grupos/{group}/reportes/pdf', [AttendanceController::class, 'pdf'])->name('pdf');
+        Route::get('/grupos/{group}/reportes/csv', [AttendanceController::class, 'csv'])->name('csv');
+        Route::get('/grupos/{group}/justificaciones', [AttendanceAdministrationController::class, 'justifications'])->name('justifications');
+        Route::post('/grupos/{group}/justificaciones', [AttendanceAdministrationController::class, 'submitJustification'])->name('justify');
+        Route::middleware(AcademicAccess::class.':admin')->group(function () {
+            Route::get('/configuracion/{period?}', [AttendanceAdministrationController::class, 'settings'])->name('settings');
+            Route::post('/configuracion/{period}', [AttendanceAdministrationController::class, 'configure'])->name('configure');
+            Route::post('/configuracion/{period}/calendario', [AttendanceAdministrationController::class, 'dayOff'])->name('day-off');
+            Route::post('/grupos/{group}/justificaciones/{proof}', [AttendanceAdministrationController::class, 'review'])->whereNumber('proof')->name('review');
+            Route::get('/grupos/{group}/justificaciones/{proof}/adjunto', [AttendanceAdministrationController::class, 'attachment'])->whereNumber('proof')->name('attachment');
+            Route::post('/grupos/{group}/ajustes', [AttendanceAdministrationController::class, 'adjust'])->name('adjust');
+        });
+    });
+
     Route::get('/inicio', [AcademicController::class, 'dashboard'])->name('dashboard');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

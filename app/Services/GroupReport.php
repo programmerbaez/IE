@@ -21,7 +21,11 @@ class GroupReport
                 'directorObservations' => fn ($query) => $query->where('period_id', $period->id)])
             ->get()->sortBy('student.display_name', SORT_NATURAL | SORT_FLAG_CASE);
 
-        $reports = $enrollments->mapWithKeys(function ($enrollment) use ($subjects, $period) {
+        $attendance = app(AttendanceSummary::class);
+        $context = $attendance->context([$period->id], $enrollments->modelKeys());
+        $absenceSource = $context['rules']->get($period->id)?->source ?? 'manual';
+
+        $reports = $enrollments->mapWithKeys(function ($enrollment) use ($subjects, $period, $attendance, $context) {
             $scores = $enrollment->scores->groupBy('subject_id')->map(fn ($items) => $items->keyBy('period_id'));
             $current = $subjects->map(fn ($subject) => $scores->get($subject->subject_id)?->get($period->id))->filter();
             $average = $current->isEmpty() ? null : round($current->avg('numeric_score'), 1);
@@ -32,6 +36,13 @@ class GroupReport
                 'average' => $average,
                 'complete' => $subjects->isNotEmpty() && $current->count() === $subjects->count(),
                 'directorNote' => $enrollment->directorObservations->first(),
+                'absence_by_subject' => $subjects->mapWithKeys(function ($subject) use ($attendance, $context, $period, $enrollment, $scores): array {
+                    $score = $scores->get($subject->subject_id)?->get($period->id);
+                    $manual = $score?->manual_absences_recorded ? $score->absences : null;
+
+                    return [$subject->subject_id => $attendance->count($context, $enrollment->id, $period->id, $subject->subject_id, $manual)];
+                })->all(),
+                'daily_absences' => $attendance->count($context, $enrollment->id, $period->id, 0, null),
             ]];
         });
 
@@ -59,6 +70,6 @@ class GroupReport
                 ]]);
         }
 
-        return compact('group', 'period', 'periods', 'subjects', 'reports', 'gradeName', 'policy', 'annual');
+        return compact('group', 'period', 'periods', 'subjects', 'reports', 'gradeName', 'policy', 'annual', 'absenceSource');
     }
 }

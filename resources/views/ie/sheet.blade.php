@@ -17,7 +17,7 @@
             @endif
             <section class="card scroll-table">
                 <table class="sheet-table">
-                    <thead><tr><th>Estudiante</th><th>Nota</th><th>Desempeño</th><th>Fallas</th><th>Observación</th>@if($editable)<th>Guardar fila</th>@endif</tr></thead>
+                    <thead><tr><th>Estudiante</th><th>Nota</th><th>Desempeño</th><th>{{ \App\Services\AttendanceRegister::SOURCES[$source] }}</th><th>Observación</th>@if($editable)<th>Guardar fila</th>@endif</tr></thead>
                     <tbody>
                         @forelse($enrollments as $enrollment)
                             @php $score = $enrollment->scores->first(); @endphp
@@ -27,8 +27,15 @@
                                            :aria-invalid="score !== '' && !validScore(score)" :class="{ invalid: score !== '' && !validScore(score) }"
                                            aria-label="Nota de {{ $enrollment->student->display_name }}" @disabled(!$editable)></td>
                                 <td><span class="badge" :class="performance(score)[1]" x-text="performance(score)[0]"></span></td>
-                                <td><input class="number-field" type="number" min="0" max="999" step="1" required data-field="absences" value="{{ $score?->absences ?? 0 }}"
-                                           aria-label="Fallas de {{ $enrollment->student->display_name }}" @disabled(!$editable)></td>
+                                <td>
+                                    @if($source === 'manual')
+                                        <input class="number-field" type="number" min="0" max="999" step="1" required data-field="absences"
+                                               value="{{ !$score ? 0 : ($score->manual_absences_recorded ? $score->absences : '') }}"
+                                               aria-label="Fallas de {{ $enrollment->student->display_name }}" @disabled(!$editable)>
+                                    @else
+                                        <span>{{ $calculated[$enrollment->id] ?? 'Pendiente' }}</span>
+                                    @endif
+                                </td>
                                 <td><textarea rows="1" maxlength="2000" data-field="observation" aria-label="Observación de {{ $enrollment->student->display_name }}" @disabled(!$editable)>{{ $score?->observation }}</textarea></td>
                                 @if($editable)
                                     <td><button type="button" class="soft" @click="save($el.closest('tr'))" :disabled="busy" aria-label="Guardar fila de {{ $enrollment->student->display_name }}"><x-lucide-check class="icon"/></button></td>
