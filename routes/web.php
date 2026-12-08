@@ -6,13 +6,43 @@ use App\Http\Controllers\AttendanceAdministrationController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CatalogController;
+use App\Http\Controllers\FamilyAdministrationController;
+use App\Http\Controllers\FamilyPortalController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\TimetableController;
 use App\Http\Middleware\AcademicAccess;
+use App\Http\Middleware\FamilyAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'ie.home')->name('home');
+
+Route::middleware(['auth', AcademicAccess::class.':guardian,student', FamilyAccess::class])->prefix('portal')->name('family.')->group(function () {
+    Route::get('/', [FamilyPortalController::class, 'index'])->name('index');
+    Route::get('/perfil', [FamilyPortalController::class, 'profile'])->name('profile');
+    Route::put('/perfil/contrasena', [FamilyPortalController::class, 'password'])->middleware('throttle:6,1')->name('password');
+    Route::get('/estudiantes/{student}/{tab?}', [FamilyPortalController::class, 'show'])->whereNumber('student')
+        ->whereIn('tab', ['overview', 'grades', 'attendance', 'schedule', 'reports', 'announcements', 'notifications'])->name('show');
+    Route::get('/estudiantes/{student}/boletines/{publication}', [FamilyPortalController::class, 'download'])
+        ->whereNumber(['student', 'publication'])->name('download');
+    Route::post('/estudiantes/{student}/notificaciones', [FamilyPortalController::class, 'read'])->whereNumber('student')->name('read');
+    Route::post('/estudiantes/{student}/justificaciones', [FamilyPortalController::class, 'justify'])->whereNumber('student')->middleware('throttle:15,1')->name('justify');
+});
+
+Route::middleware(['auth', AcademicAccess::class.':admin'])->prefix('gestion/portal')->name('family.admin.')->group(function () {
+    Route::get('/', [FamilyAdministrationController::class, 'index'])->name('index');
+    Route::post('/acudientes', [FamilyAdministrationController::class, 'createGuardian'])->name('create');
+    Route::get('/acudientes/{guardian}', [FamilyAdministrationController::class, 'guardian'])->name('guardian');
+    Route::post('/acudientes/{guardian}/cuenta', [FamilyAdministrationController::class, 'provisionGuardian'])->name('guardian.account');
+    Route::post('/acudientes/{guardian}/autorizaciones', [FamilyAdministrationController::class, 'link'])->name('link');
+    Route::post('/acudientes/{guardian}/autorizaciones/{authorization}/revocar', [FamilyAdministrationController::class, 'revoke'])->whereNumber('authorization')->name('revoke');
+    Route::get('/estudiantes/{student}', [FamilyAdministrationController::class, 'student'])->name('student');
+    Route::post('/estudiantes/{student}/cuenta', [FamilyAdministrationController::class, 'provisionStudent'])->name('student.account');
+    Route::post('/cuentas/{account}', [FamilyAdministrationController::class, 'account'])->name('account');
+    Route::post('/matriculas/{enrollment}/periodos/{period}/publicar', [FamilyAdministrationController::class, 'publish'])->name('publish');
+    Route::post('/publicaciones/{publication}/retirar', [FamilyAdministrationController::class, 'withdraw'])->whereNumber('publication')->name('withdraw');
+    Route::post('/comunicados', [FamilyAdministrationController::class, 'announce'])->name('announce');
+});
 
 Route::middleware(['auth', AcademicAccess::class.':admin,teacher'])->group(function () {
     Route::prefix('horarios')->name('timetable.')->group(function () {

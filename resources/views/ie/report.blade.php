@@ -35,7 +35,7 @@
     <section class="{{ $loop->last ? '' : 'page' }}">
         <header><h1>{{ config('school.institution') }}</h1><p>Boletín académico · {{ $group->academicYear->year }} · {{ $period->name }}</p></header>
         <table class="detail"><tbody>
-            <tr><td><strong>Estudiante</strong> {{ $snapshot['student_full_name'] ?? ($student->first_name.' '.$student->last_name) }}</td><td><strong>Documento</strong> {{ $student->document_type }} {{ $student->document_number }}</td></tr>
+            <tr><td><strong>Estudiante</strong> {{ $snapshot['student_full_name'] ?? ($student->first_name.' '.$student->last_name) }}</td>@unless($familyCopy ?? false)<td><strong>Documento</strong> {{ $student->document_type }} {{ $student->document_number }}</td>@endunless</tr>
             <tr><td><strong>Grado y grupo</strong> {{ $gradeName }} · {{ $group->code }}</td><td><strong>Director de curso</strong> {{ $group->directorTeacher?->display_name ?? 'Sin asignar' }}</td></tr>
         </tbody></table>
         <table><thead><tr>
@@ -59,7 +59,7 @@
             @endforeach
         </tbody></table>
         <p class="summary"><strong>Promedio general</strong> {{ $report['average'] === null ? 'Pendiente' : number_format($report['average'], 1) }}{{ !$report['complete'] && $report['average'] !== null ? ' (parcial)' : '' }}
-            &nbsp;&nbsp; <strong>Puesto en el grupo</strong> {{ $report['rank'] ?? 'Pendiente' }}</p>
+            @unless($familyCopy ?? false)&nbsp;&nbsp; <strong>Puesto en el grupo</strong> {{ $report['rank'] ?? 'Pendiente' }}@endunless</p>
         @if($final)
             <p><strong>Promedio general anual</strong> {{ $final['snapshot']['average'] ?? '—' }}
                 &nbsp;&nbsp; <strong>Resultado</strong> {{ \App\Services\AnnualResults::OUTCOMES[$final['outcome']] }}</p>
@@ -70,8 +70,10 @@
             <p>Fuente de fallas: asistencia por clase. Un guion indica un registro incompleto o sin sesiones.</p>
         @endif
         <p><strong>Convivencia</strong> {{ $report['directorNote'] ? number_format($report['directorNote']->behavior_score, 1) : 'Pendiente' }}</p>
+        @unless($familyCopy ?? false)
         <h2>Observación del director de curso</h2>
         <div class="observation">{!! nl2br(e($report['directorNote']?->general_observation ?? 'Sin observación registrada.')) !!}</div>
+        @endunless
         <table class="signatures"><tr><td><div>Rector</div></td><td><div>Director de Curso</div></td></tr></table>
     </section>
 @endforeach

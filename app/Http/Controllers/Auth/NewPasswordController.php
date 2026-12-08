@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -41,12 +42,19 @@ class NewPasswordController extends Controller
         // will update the password on an actual user model and persist it to the
         // database. Otherwise we will parse the error and return the response.
         $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
+            $request->only('email', 'password', 'password_confirmation', 'token') + ['is_active' => true],
             function (User $user) use ($request) {
-                $user->forceFill([
-                    'password' => Hash::make($request->password),
-                    'remember_token' => Str::random(60),
-                ])->save();
+                if ($user->usesFamilyPortal()) {
+                    $request->validate(['password' => ['required', Rules\Password::min(12), 'max:72']]);
+                    DB::table('users')->where('id', $user->id)->where('is_active', true)->increment('portal_epoch', 1, [
+                        'password' => Hash::make($request->password), 'remember_token' => Str::random(60), 'portal_password_required' => false,
+                        'updated_at' => now(),
+                    ]);
+                } else {
+                    $user->forceFill([
+                        'password' => Hash::make($request->password), 'remember_token' => Str::random(60),
+                    ])->save();
+                }
 
                 event(new PasswordReset($user));
             }

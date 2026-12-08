@@ -208,3 +208,8 @@ tbody tr:hover, tr.editing { background: #f6f9ff; }
 .statistics-details summary { cursor:pointer; font-weight:700; }
 .statistics-small { display:block; }
 @media(max-width:720px){.statistics-grid{grid-template-columns:1fr}}
+
+.family-content { padding-block: 30px 60px; }
+.family-narrow { max-width: 560px; }
+.family-message { white-space: pre-wrap; overflow-wrap:anywhere; margin-top:12px; }
+.family-notice { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px 0; border-bottom:1px solid #e0e7ef; }

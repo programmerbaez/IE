@@ -33,6 +33,7 @@
                 <a @class(['selected' => request()->routeIs('direction.*')]) href="{{ route('direction.index') }}"><x-lucide-files class="icon"/> Consolidados</a>
                 <a @class(['selected' => request()->routeIs('audit.*')]) href="{{ route('audit.index') }}"><x-lucide-history class="icon"/> Auditoría y trazabilidad</a>
                 <a @class(['selected' => request()->routeIs('annual.*')]) href="{{ route('annual.index') }}"><x-lucide-graduation-cap class="icon"/> Cierre y promoción</a>
+                <a @class(['selected' => request()->routeIs('family.admin.*')]) href="{{ route('family.admin.index') }}"><x-lucide-users class="icon"/> Portal y acudientes</a>
                 <p class="nav-heading">Gestión académica</p>
                 @foreach(\App\Services\AcademicCatalog::SECTIONS as $sectionKey => [$label])
                     <a @class(['selected' => request()->route('section') === $sectionKey]) href="{{ route('catalog.index', $sectionKey) }}">

@@ -31,6 +31,11 @@ class User extends Authenticatable
         ];
     }
 
+    public function usesFamilyPortal(): bool
+    {
+        return in_array($this->role, ['guardian', 'student'], true);
+    }
+
     public function teacher(): HasOne
     {
         return $this->hasOne(Teacher::class);

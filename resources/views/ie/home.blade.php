@@ -13,6 +13,7 @@
     $teacher = $user?->is_active && $user->role === 'teacher';
     $director = $teacher && $user->teacher?->directedGroups()->exists();
     $modules = [
+        ['Portal académico', 'family.index', 'Información publicada para estudiantes y acudientes autorizados.', 'Estudiantes y acudientes', $user?->is_active && $user->usesFamilyPortal()],
         ['Estadísticas', 'statistics.index', 'Indicadores y seguimiento según el perfil.', 'Coordinación y docentes', $coordinator || $teacher],
         ['Panel académico', 'dashboard', 'Inicio y accesos según el perfil.', 'Coordinación y docentes', $coordinator || $teacher],
         ['Planillas de notas', 'sheets.index', 'Notas y observaciones por asignatura y período.', 'Docentes asignados', $teacher],
@@ -29,6 +30,8 @@
         <nav aria-label="Portada"><a href="#vistas">Vistas</a><a href="#rutas">Rutas</a><a href="#permisos">Permisos</a></nav>
         @if($coordinator || $teacher)
             <a class="primary" href="{{ route('dashboard') }}">Ir al panel <x-lucide-arrow-right class="icon"/></a>
+        @elseif($user?->is_active && $user->usesFamilyPortal())
+            <a class="primary" href="{{ route('family.index') }}">Mi portal <x-lucide-arrow-right class="icon"/></a>
         @elseif($user)
             <form method="post" action="{{ route('logout') }}">@csrf<button class="soft">Cerrar sesión</button></form>
         @else

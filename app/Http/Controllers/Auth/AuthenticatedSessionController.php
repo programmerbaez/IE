@@ -28,6 +28,14 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
+        $user = $request->user();
+        if ($user->usesFamilyPortal()) {
+            $request->session()->put('portal_epoch', (int) $user->portal_epoch);
+            $request->session()->forget('url.intended');
+
+            return redirect()->route($user->portal_password_required ? 'family.profile' : 'family.index');
+        }
+
         return redirect()->intended(route('dashboard', absolute: false));
     }
 

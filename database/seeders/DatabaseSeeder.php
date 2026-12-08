@@ -111,6 +111,11 @@ class DatabaseSeeder extends Seeder
                 ]);
                 $register->save($director, DB::table('attendance_sessions')->find($id), $group, $rows, null);
             }
+            DB::statement(<<<'SQL'
+                INSERT OR IGNORE INTO guardians (legacy_student_id, first_name, phone)
+                SELECT id, guardian_name, guardian_phone FROM students
+                WHERE NULLIF(trim(guardian_name), '') IS NOT NULL
+                SQL);
         });
     }
 }
