@@ -1,0 +1,59 @@
+<x-ie-layout :title="'Grupo '.$group->code">
+    <x-slot:actions><a class="soft" href="{{ route('direction.index') }}"><x-lucide-arrow-left class="icon"/> Grupos</a></x-slot:actions>
+    <div class="toolbar context">
+        <span class="badge blue">{{ $group->grade->name }} · {{ $group->academicYear->year }}</span>
+        <span class="badge muted">{{ $group->directorTeacher?->display_name ?? 'Sin director asignado' }}</span>
+        <x-period-picker :periods="$availablePeriods" :selected="$period" route-name="direction.show" :context="$group"/>
+    </div>
+    @if(!$period)
+        <p class="card empty">Este año lectivo aún no tiene períodos.</p>
+    @else
+        @php $editable = $period->is_active && $group->academicYear->is_current; @endphp
+        <div class="toolbar report-bar">
+            <span class="badge {{ $editable ? 'green' : 'muted' }}">{{ $period->name }} · {{ $editable ? 'Abierto' : 'Solo lectura' }}</span>
+            @if($reports->isNotEmpty())
+                <a class="primary" href="{{ route('reports.download', [$group, $period]) }}"><x-lucide-download class="icon"/> Boletines del grupo</a>
+            @endif
+        </div>
+        <form x-data="academicGrid" data-url="{{ route('direction.update', [$group, $period]) }}" @submit.prevent="save()" novalidate>
+            <section class="card scroll-table">
+                <table class="sheet-table">
+                    <thead><tr>
+                        <th>Estudiante</th>
+                        @foreach($subjects as $subject)<th title="{{ $subject->name }}">{{ $subject->code }}</th>@endforeach
+                        <th>Promedio</th><th>Puesto</th><th>Convivencia</th><th>Observación general</th><th>Boletín</th>
+                        @if($editable)<th>Guardar fila</th>@endif
+                    </tr></thead>
+                    <tbody>
+                        @forelse($reports as $report)
+                            @php $note = $report['directorNote']; @endphp
+                            @php $student = $report['enrollment']->student; @endphp
+                            <tr data-row="{{ $report['enrollment']->id }}" @input="$el.dataset.dirty = 'true'">
+                                <th scope="row">{{ $student->display_name }}</th>
+                                @foreach($subjects as $subject)
+                                    @php $score = $report['scores']->get($subject->id)?->get($period->id)?->numeric_score; @endphp
+                                    <td>{{ $score === null ? '—' : number_format($score, 1) }}</td>
+                                @endforeach
+                                <td>{{ $report['average'] === null ? '—' : number_format($report['average'], 1) }}{{ !$report['complete'] && $report['average'] !== null ? '*' : '' }}</td>
+                                <td>{{ $report['rank'] ?? '—' }}</td>
+                                <td><input class="number-field" type="number" min="1" max="5" step="0.1" data-field="behavior_score"
+                                           value="{{ $note ? number_format($note->behavior_score, 1, '.', '') : '' }}" aria-label="Convivencia de {{ $student->display_name }}" @disabled(!$editable)></td>
+                                <td><textarea rows="1" maxlength="2000" data-field="general_observation" aria-label="Observación general de {{ $student->display_name }}" @disabled(!$editable)>{{ $note?->general_observation }}</textarea></td>
+                                <td><a class="soft" href="{{ route('reports.download', [$group, $period, $report['enrollment']]) }}" aria-label="Boletín de {{ $student->display_name }}"><x-lucide-file-down class="icon"/></a></td>
+                                @if($editable)<td><button type="button" class="soft" @click="save($el.closest('tr'))" :disabled="busy" aria-label="Guardar fila de {{ $student->display_name }}"><x-lucide-check class="icon"/></button></td>@endif
+                            </tr>
+                        @empty
+                            <tr><td colspan="{{ $subjects->count() + 7 }}">Este grupo aún no tiene matrículas activas.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </section>
+            <div class="toolbar save-bar">
+                <small>* Promedio parcial. El puesto requiere todas las materias calificadas.</small>
+                @if($editable && $reports->isNotEmpty())
+                    <button class="primary" :disabled="busy"><x-lucide-save class="icon"/> Guardar cambios</button>
+                @endif
+            </div>
+        </form>
+    @endif
+</x-ie-layout>

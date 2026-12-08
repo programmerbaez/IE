@@ -1,0 +1,162 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\AcademicRowsRequest;
+use App\Models\AcademicYear;
+use App\Models\DirectorObservation;
+use App\Models\Enrollment;
+use App\Models\Group;
+use App\Models\Period;
+use App\Models\Score;
+use App\Models\Student;
+use App\Models\Teacher;
+use App\Models\TeachingAssignment;
+use App\Services\GroupReport;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class AcademicController extends Controller
+{
+    public function dashboard(Request $request)
+    {
+        $year = AcademicYear::where('is_current', true)->first();
+        $groups = $assignments = collect();
+        $counts = [];
+        if ($request->user()->role === 'admin') {
+            $counts = [
+                'Grupos del año' => $year?->groups()->count() ?? 0,
+                'Estudiantes' => Student::where('status', 'active')->count(),
+                'Profesores' => Teacher::whereHas('user', fn ($query) => $query->where('is_active', true))->count(),
+            ];
+        } elseif ($teacher = $request->user()->teacher) {
+            $groups = $teacher->directedGroups()->with('academicYear', 'grade')->get()->sortBy('code', SORT_NATURAL);
+            $assignments = $teacher->assignments()->with('group.academicYear', 'subject')->get()->sortBy('group.code', SORT_NATURAL);
+        }
+
+        return view('ie.dashboard', compact('year', 'groups', 'assignments', 'counts'));
+    }
+
+    private function period(Group $group, ?Period $period): ?Period
+    {
+        if ($period) {
+            abort_unless($period->academic_year_id === $group->academic_year_id, 404);
+
+            return $period;
+        }
+
+        return $group->academicYear->periods()->orderByDesc('is_active')->orderBy('number')->first();
+    }
+
+    private function canGrade(Request $request, TeachingAssignment $assignment): void
+    {
+        abort_unless($request->user()->role === 'teacher' && $request->user()->teacher?->id === $assignment->teacher_id, 403);
+    }
+
+    private function canDirect(Request $request, Group $group): void
+    {
+        $user = $request->user();
+        abort_unless($user->role === 'admin' || ($group->director_teacher_id !== null && $user->teacher?->id === $group->director_teacher_id), 403);
+    }
+
+    public function sheets(Request $request)
+    {
+        $teacher = $request->user()->teacher;
+        $assignments = $teacher?->assignments()->with('group.academicYear', 'subject')->get()->sortBy('group.code', SORT_NATURAL) ?? collect();
+
+        return view('ie.dashboard', ['year' => null, 'groups' => collect(), 'counts' => [], 'assignments' => $assignments, 'heading' => 'Mis asignaturas']);
+    }
+
+    public function groups(Request $request)
+    {
+        $query = $request->user()->role === 'admin'
+            ? Group::query()
+            : Group::where('director_teacher_id', $request->user()->teacher?->id)->whereNotNull('director_teacher_id');
+        $groups = $query->with('academicYear', 'grade')->get()->sortBy('code', SORT_NATURAL);
+
+        return view('ie.dashboard', ['year' => null, 'groups' => $groups, 'counts' => [], 'assignments' => collect(), 'heading' => $request->user()->role === 'admin' ? 'Consolidados' : 'Mi grupo']);
+    }
+
+    public function sheet(Request $request, TeachingAssignment $assignment, ?Period $period = null)
+    {
+        $this->canGrade($request, $assignment);
+        $group = $assignment->group;
+        $period = $this->period($group, $period);
+        $periods = $group->academicYear->periods()->orderBy('number')->get();
+        $enrollments = $group->enrollments()->where('status', 'active')
+            ->with(['student', 'scores' => fn ($q) => $q->where('subject_id', $assignment->subject_id)->where('period_id', $period?->id)])
+            ->get()->sortBy('student.display_name', SORT_NATURAL | SORT_FLAG_CASE);
+
+        return view('ie.sheet', compact('assignment', 'group', 'period', 'periods', 'enrollments'));
+    }
+
+    public function saveSheet(AcademicRowsRequest $request, TeachingAssignment $assignment, Period $period)
+    {
+        $this->canGrade($request, $assignment);
+        $this->period($assignment->group, $period);
+
+        return $this->saveRows(
+            $request, $assignment->group, $period, Score::class,
+            ['subject_id' => $assignment->subject_id], ['numeric_score', 'absences', 'observation'],
+        );
+    }
+
+    public function direction(Request $request, GroupReport $report, Group $group, ?Period $period = null)
+    {
+        $this->canDirect($request, $group);
+        $period = $this->period($group, $period);
+        $data = $period ? $report->prepare($group, $period) : compact('group', 'period');
+
+        return view('ie.direction', $data + ['availablePeriods' => $group->academicYear->periods()->orderBy('number')->get()]);
+    }
+
+    public function saveDirection(AcademicRowsRequest $request, Group $group, Period $period)
+    {
+        $this->canDirect($request, $group);
+        $this->period($group, $period);
+
+        return $this->saveRows($request, $group, $period, DirectorObservation::class, [], ['behavior_score', 'general_observation']);
+    }
+
+    private function saveRows(AcademicRowsRequest $request, Group $group, Period $period, string $model, array $context, array $fields)
+    {
+        $rows = $request->validated('rows');
+        DB::transaction(function () use ($group, $period, $model, $context, $fields, $rows) {
+            abort_unless($period->fresh()->is_active && $group->academicYear()->where('is_current', true)->exists(), 403);
+            $ids = $group->enrollments()->where('status', 'active')->whereIn('id', array_keys($rows))->pluck('id')->all();
+            if (array_diff(array_keys($rows), $ids) !== []) {
+                throw ValidationException::withMessages(['rows' => 'Una o más matrículas no pertenecen al grupo activo.']);
+            }
+            $now = now();
+            $records = [];
+            foreach ($rows as $id => $row) {
+                $values = [];
+                foreach ($fields as $field) {
+                    $values[$field] = $row[$field] ?? null;
+                }
+                $records[] = ['enrollment_id' => $id, 'period_id' => $period->id, ...$context, ...$values, 'created_at' => $now, 'updated_at' => $now];
+            }
+            $model::upsert($records, ['enrollment_id', ...array_keys($context), 'period_id'], [...$fields, 'updated_at']);
+        });
+
+        return response()->json(['message' => count($rows) === 1 ? 'Fila guardada.' : 'Cambios guardados.']);
+    }
+
+    public function download(Request $request, GroupReport $report, Group $group, Period $period, ?Enrollment $enrollment = null)
+    {
+        $this->canDirect($request, $group);
+        $this->period($group, $period);
+        $data = $report->prepare($group, $period);
+        if ($enrollment) {
+            abort_unless($data['reports']->has($enrollment->id), 404);
+            $data['reports'] = $data['reports']->only([$enrollment->id]);
+        }
+        abort_if($data['reports']->isEmpty(), 404);
+        $suffix = $enrollment ? '-'.$enrollment->id : '';
+
+        return Pdf::loadView('ie.report', $data)->setPaper('letter')
+            ->download("boletines-{$group->academicYear->year}-{$group->code}-P{$period->number}{$suffix}.pdf");
+    }
+}
