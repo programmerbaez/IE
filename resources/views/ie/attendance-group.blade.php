@@ -9,6 +9,33 @@
     @php $open = $periods->first(fn ($period) => $period->is_active && $group->academicYear->allowsEditing() && $rules->has($period->id)); @endphp
     @if($errors->any())<div class="form-errors" role="alert">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
 
+    <section class="card editor context">
+        <h2>Clases del horario publicado</h2>
+        <form method="get" class="editor-form" action="{{ route('attendance.group', $group) }}">
+            <label>Fecha <input type="date" name="day" value="{{ $day }}" max="{{ today()->toDateString() }}" required></label>
+            <div><button class="soft">Consultar clases</button></div>
+        </form>
+        @forelse($planned as $class)
+            <div class="toolbar context">
+                <span>{{ \App\Services\Timetable::clock($class->starts) }}–{{ \App\Services\Timetable::clock($class->ends) }} · {{ $class->subject_name }} · {{ $class->responsible_name }}</span>
+                @if($class->cancelled)<span class="badge amber">Cancelada</span>
+                @else
+                    @if($class->substitute_id)<span class="badge blue">Sustitución</span>@endif
+                    @if($open && $rules[$open->id]->class_enabled && (auth()->user()->role === 'admin' || auth()->id() === $class->responsible_user_id))
+                        <form method="post" action="{{ route('attendance.start', $group) }}" class="toolbar">
+                            @csrf
+                            <input type="hidden" name="period_id" value="{{ $open->id }}">
+                            <input type="hidden" name="day" value="{{ $day }}">
+                            <input type="hidden" name="timetable_entry_id" value="{{ $class->id }}">
+                            @if($open->consolidated_at)<input name="reason" required maxlength="1000" aria-label="Motivo" placeholder="Motivo del registro">@endif
+                            <button class="soft">Abrir asistencia</button>
+                        </form>
+                    @endif
+                @endif
+            </div>
+        @empty<p>No hay clases programadas visibles en esta fecha.</p>@endforelse
+    </section>
+
     @if($open && (($rules[$open->id]->daily_enabled && $canDaily) || ($rules[$open->id]->class_enabled && $assignments->isNotEmpty())))
         <section class="card editor">
             <h2>Abrir planilla · {{ $group->academicYear->year }} · {{ $open->name }}</h2>

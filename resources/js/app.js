@@ -172,5 +172,25 @@ Alpine.data('attendanceGrid', () => ({
     },
 }));
 
+Alpine.data('timetableDrag', () => ({
+    moving: null,
+    start(event, entry) {
+        this.moving = entry;
+        event.dataTransfer.setData('text/plain', String(entry.entry_id));
+        event.dataTransfer.effectAllowed = 'move';
+    },
+    drop(day, block = null) {
+        if (!this.moving) return;
+        const form = this.$refs.moveForm;
+        const data = { ...this.moving, weekday: day };
+        if (block !== null) data.school_block_id = block;
+        for (const [name, value] of Object.entries(data)) {
+            form.elements.namedItem(name).value = value ?? '';
+        }
+        this.moving = null;
+        form.requestSubmit();
+    },
+}));
+
 window.Alpine = Alpine;
 Alpine.start();

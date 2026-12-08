@@ -7,12 +7,31 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\TimetableController;
 use App\Http\Middleware\AcademicAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'ie.home')->name('home');
 
 Route::middleware(['auth', AcademicAccess::class.':admin,teacher'])->group(function () {
+    Route::prefix('horarios')->name('timetable.')->group(function () {
+        Route::get('/', [TimetableController::class, 'index'])->name('index');
+        Route::get('/{year}/version/{version}', [TimetableController::class, 'show'])->whereNumber('version')->name('show');
+        Route::get('/{year}/version/{version}/pdf', [TimetableController::class, 'pdf'])->whereNumber('version')->name('pdf');
+        Route::middleware(AcademicAccess::class.':admin')->group(function () {
+            Route::get('/{year}/configuracion', [TimetableController::class, 'configuration'])->name('configuration');
+            Route::post('/{year}/configuracion/{kind}', [TimetableController::class, 'configure'])->name('configure');
+            Route::delete('/{year}/disponibilidad/{window}', [TimetableController::class, 'removeAvailability'])->name('availability.delete');
+            Route::post('/{year}/version', [TimetableController::class, 'create'])->name('create');
+            Route::post('/{year}/version/{version}/clase', [TimetableController::class, 'entry'])->name('entry');
+            Route::delete('/{year}/version/{version}/clase/{entry}', [TimetableController::class, 'remove'])->name('remove');
+            Route::post('/{year}/version/{version}/propuesta', [TimetableController::class, 'generate'])->name('generate');
+            Route::post('/{year}/version/{version}/publicar', [TimetableController::class, 'publish'])->name('publish');
+            Route::post('/{year}/version/{version}/archivar', [TimetableController::class, 'archive'])->name('archive');
+            Route::post('/{year}/version/{version}/clase/{entry}/excepcion', [TimetableController::class, 'exception'])->name('exception');
+        });
+    });
+
     Route::prefix('asistencia')->name('attendance.')->group(function () {
         Route::get('/', [AttendanceController::class, 'index'])->name('index');
         Route::get('/grupos/{group}', [AttendanceController::class, 'group'])->name('group');

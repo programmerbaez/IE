@@ -6,6 +6,7 @@ use App\Models\Group;
 use App\Services\AttendanceRegister;
 use App\Services\AttendanceSummary;
 use App\Services\SpreadsheetCsv;
+use App\Services\Timetable;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -35,27 +36,35 @@ class AttendanceController extends Controller
     public function group(Request $request, Group $group): View
     {
         $user = $request->user();
-        $this->register->authorizeRead($user, $group, wholeGroup: true);
+        $day = $request->validate(['day' => 'nullable|date_format:Y-m-d|before_or_equal:today'])['day'] ?? today()->toDateString();
+        $planned = app(Timetable::class)->occurrences($group, $day)->filter(fn ($item) => $user->role === 'admin'
+            || $item->responsible_user_id === $user->id || $item->teacher_id === $user->teacher?->id
+            || $group->director_teacher_id === ($user->teacher?->id ?? 0));
+        $ownHistory = DB::table('attendance_sessions')->where('group_id', $group->id)->whereNotNull('timetable_entry_id')->where('responsible_user_id', $user->id);
+        if ($planned->isEmpty() && ! $ownHistory->exists()) {
+            $this->register->authorizeRead($user, $group, wholeGroup: true);
+        }
         $allowed = $this->register->allowedSubjects($user, $group);
         $canDaily = $this->register->canWrite($user, $group, null);
         $periods = $group->academicYear->periods()->orderBy('number')->get();
         $rules = $this->summary->rules($periods->modelKeys());
         $assignments = $group->assignments()->with('subject')->when($user->role !== 'admin', fn ($query) => $query->where('teacher_id', $user->teacher?->id ?? 0))->get();
         $sessions = DB::table('attendance_sessions as session')->where('session.group_id', $group->id)
-            ->when($allowed !== null, fn ($query) => $query->whereIn('session.subject_id', $allowed))
+            ->when($allowed !== null, fn ($query) => $query->where(fn ($scope) => $scope->whereIn('session.subject_id', $allowed)->orWhere(fn ($q) => $q->whereNotNull('session.timetable_entry_id')->where('session.responsible_user_id', $user->id))))
             ->join('periods as period', 'period.id', '=', 'session.period_id')
             ->orderByDesc('session.day')->orderByDesc('session.slot')->orderByDesc('session.id')
             ->paginate(25, ['session.*', 'period.name as period_name']);
 
-        return view('ie.attendance-group', compact('group', 'periods', 'rules', 'canDaily', 'assignments', 'sessions'));
+        return view('ie.attendance-group', compact('group', 'periods', 'rules', 'canDaily', 'assignments', 'sessions', 'planned', 'day'));
     }
 
     public function start(Request $request, Group $group): RedirectResponse
     {
         $data = $request->validate([
             'period_id' => ['required', 'integer'], 'subject_id' => ['nullable', 'integer', 'min:1'],
-            'day' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'slot' => ['required', 'integer', 'between:1,24'],
+            'day' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'slot' => ['required_without:timetable_entry_id', 'integer', 'between:1,24'],
             'reason' => ['nullable', 'string', 'max:1000'],
+            'timetable_entry_id' => ['nullable', 'integer', 'min:1'],
         ]);
         $id = $this->register->create($request->user(), $group, $data);
 
@@ -66,7 +75,7 @@ class AttendanceController extends Controller
     {
         $session = $this->session($request, $group, $session);
         $period = $group->academicYear->periods()->findOrFail($session->period_id);
-        $editable = $this->register->canWrite($request->user(), $group, $session->subject_id) && $this->register->writable($period, $session->day);
+        $editable = $this->register->canWriteSession($request->user(), $group, $session) && $this->register->writable($period, $session->day);
         $marks = DB::table('attendance_marks as mark')->where('mark.attendance_session_id', $session->id)
             ->join('enrollments as enrollment', 'enrollment.id', '=', 'mark.enrollment_id')
             ->join('students as student', 'student.id', '=', 'enrollment.student_id')
@@ -79,7 +88,7 @@ class AttendanceController extends Controller
     public function save(Request $request, Group $group, int $session): JsonResponse
     {
         $session = $this->session($request, $group, $session);
-        abort_unless($this->register->canWrite($request->user(), $group, $session->subject_id), 403);
+        abort_unless($this->register->canWriteSession($request->user(), $group, $session), 403);
         $data = $request->validate([
             'rows' => ['required', 'array', 'min:1'], 'rows.*' => ['required', 'array:status,observation,revision'],
             'rows.*.status' => ['required', Rule::in(array_keys(AttendanceRegister::STATES))],
@@ -96,7 +105,9 @@ class AttendanceController extends Controller
     {
         $record = DB::table('attendance_sessions')->where('group_id', $group->id)->find($session);
         abort_unless($record, 404);
-        $this->register->authorizeRead($request->user(), $group, $record->subject_id);
+        if (! $this->register->canWriteSession($request->user(), $group, $record)) {
+            $this->register->authorizeRead($request->user(), $group, $record->subject_id);
+        }
 
         return $record;
     }

@@ -22,6 +22,13 @@ class AuditEntry extends Model
         'grades' => 'Grados',
         'subjects' => 'Materias',
         'students' => 'Estudiantes',
+        'school_shifts' => 'Jornadas',
+        'school_blocks' => 'Bloques horarios',
+        'school_rooms' => 'Aulas',
+        'school_availability' => 'Disponibilidad docente',
+        'timetable_versions' => 'Versiones de horario',
+        'timetable_entries' => 'Clases programadas',
+        'timetable_exceptions' => 'Excepciones de horario',
         'attendance_sessions' => 'Planillas de asistencia',
         'attendance_period_rules' => 'Criterios de asistencia',
         'attendance_non_school_days' => 'Días no lectivos',
@@ -36,6 +43,7 @@ class AuditEntry extends Model
     ];
 
     public const ACTIONS = [
+        'publish' => 'Publicación',
         'create' => 'Creación', 'update' => 'Modificación', 'delete' => 'Eliminación',
         'open' => 'Apertura', 'close' => 'Cierre', 'reopen' => 'Reapertura',
         'weight' => 'Ponderación', 'retire' => 'Retiro', 'transfer' => 'Cambio de grupo',

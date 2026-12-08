@@ -98,11 +98,25 @@ class AttendanceRegister
 
     public function create(User $actor, Group $group, array $data): int
     {
-        $subjectId = isset($data['subject_id']) ? (int) $data['subject_id'] : null;
-
-        return AuditOperation::run($actor, $data['reason'] ?? null, 1, function () use ($actor, $group, $data, $subjectId): int {
+        return AuditOperation::run($actor, $data['reason'] ?? null, 1, function () use ($actor, $group, $data): int {
             $group = $group->fresh();
-            abort_unless($group && $this->canWrite($actor, $group, $subjectId), 403);
+            abort_unless($group, 404);
+            $subjectId = isset($data['subject_id']) ? (int) $data['subject_id'] : null;
+            $occurrence = null;
+            $slot = $data['slot'] ?? 1;
+            if (isset($data['timetable_entry_id']) || $subjectId !== null) {
+                $planned = app(Timetable::class)->occurrences($group, $data['day']);
+                if (isset($data['timetable_entry_id'])) {
+                    $occurrence = $planned->firstWhere('id', (int) $data['timetable_entry_id']);
+                    abort_unless($occurrence && ! $occurrence->cancelled, 422, 'La clase está cancelada o no corresponde a esta fecha.');
+                    $subjectId = $occurrence->subject_id;
+                    $slot = 1 + $planned->where('subject_id', $subjectId)->values()->search(fn ($row) => $row->id === $occurrence->id);
+                } elseif ($planned->contains('subject_id', $subjectId)) {
+                    throw ValidationException::withMessages(['subject_id' => 'Selecciona la clase desde el horario publicado.']);
+                }
+            }
+            abort_unless($occurrence ? ($actor->role === 'admin' || $occurrence->responsible_user_id === $actor->id)
+                : $this->canWrite($actor, $group, $subjectId), 403);
             $period = $group->academicYear->periods()->findOrFail($data['period_id']);
             $day = $data['day'];
             $rule = $this->window($period, $day, $day);
@@ -110,10 +124,13 @@ class AttendanceRegister
             if (! ($subjectId === null ? $rule->daily_enabled : $rule->class_enabled)) {
                 throw ValidationException::withMessages(['subject_id' => 'La modalidad no está habilitada para este período.']);
             }
-            $key = ['period_id' => $period->id, 'group_id' => $group->id, 'subject_id' => $subjectId, 'day' => $day, 'slot' => $data['slot']];
-            $existing = DB::table('attendance_sessions')->where($key)->value('id');
+            $key = ['period_id' => $period->id, 'group_id' => $group->id, 'subject_id' => $subjectId, 'day' => $day, 'slot' => $slot];
+            $existing = DB::table('attendance_sessions')->where($key)->first();
+            if ($existing !== null && $occurrence && $existing->timetable_entry_id !== $occurrence->id) {
+                throw ValidationException::withMessages(['day' => 'Ya existe una planilla histórica en ese bloque. Consúltala desde las planillas anteriores.']);
+            }
             if ($existing !== null) {
-                return $existing;
+                return $existing->id;
             }
             if ($period->consolidated_at && empty($data['reason'])) {
                 throw ValidationException::withMessages(['reason' => 'Justifica la apertura de una sesión en un período previamente consolidado.']);
@@ -122,29 +139,39 @@ class AttendanceRegister
             if ($enrollments->isEmpty()) {
                 throw ValidationException::withMessages(['day' => 'No hay matrículas verificables para ese grupo y fecha.']);
             }
-            $assignment = $subjectId === null ? null : TeachingAssignment::whereBelongsTo($group)->where('subject_id', $subjectId)->with('teacher.user', 'subject')->firstOrFail();
+            $assignment = $subjectId === null || $occurrence ? null : TeachingAssignment::whereBelongsTo($group)->where('subject_id', $subjectId)->with('teacher.user', 'subject')->firstOrFail();
             $responsible = $assignment?->teacher->user ?? $group->directorTeacher?->user ?? $actor;
             $id = DB::table('attendance_sessions')->insertGetId($key + [
-                'responsible_user_id' => $responsible->id, 'responsible_name' => $responsible->name,
-                'subject_name' => $assignment?->subject->name,
+                'responsible_user_id' => $occurrence?->responsible_user_id ?? $responsible->id, 'responsible_name' => $occurrence?->responsible_name ?? $responsible->name,
+                'subject_name' => $occurrence?->subject_name ?? $assignment?->subject->name,
+                'timetable_entry_id' => $occurrence?->id,
             ]);
             foreach ($enrollments->chunk(200) as $chunk) {
                 DB::table('attendance_marks')->insert($chunk->map(fn ($row): array => [
                     'attendance_session_id' => $id, 'enrollment_id' => $row->id,
                 ])->all());
             }
-            AuditOperation::record('attendance_sessions', $id, 'create', null, $key + ['roster_size' => $enrollments->count()],
+            AuditOperation::record('attendance_sessions', $id, 'create', null, $key + ['timetable_entry_id' => $occurrence?->id, 'roster_size' => $enrollments->count()],
                 $group->academicYear, $group, $period);
 
             return $id;
         });
     }
 
+    public function canWriteSession(User $actor, Group $group, object $session): bool
+    {
+        if ($session->timetable_entry_id !== null) {
+            return $actor->role === 'admin' || $session->responsible_user_id === $actor->id;
+        }
+
+        return $this->canWrite($actor, $group, $session->subject_id);
+    }
+
     public function save(User $actor, object $session, Group $group, array $rows, ?string $reason): array
     {
         return AuditOperation::run($actor, $reason, count($rows), function () use ($actor, $session, $group, $rows, $reason): array {
             $group = $group->fresh();
-            abort_unless($group && $this->canWrite($actor, $group, $session->subject_id), 403);
+            abort_unless($group && $this->canWriteSession($actor, $group, $session), 403);
             $period = $group->academicYear->periods()->findOrFail($session->period_id);
             abort_unless($this->writable($period, $session->day), 403, 'El período está cerrado o la fecha no es lectiva.');
             $roster = $this->roster($group, $session->day)->keyBy('id');

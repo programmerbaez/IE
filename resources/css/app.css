@@ -146,3 +146,9 @@ tbody tr:hover, tr.editing { background: #f6f9ff; }
 .landing-card { width: min(100%, 640px); padding: clamp(24px, 7vw, 60px); }
 .landing-card h1 { margin: 20px 0 8px; }
 .landing-description { color: var(--secondary); margin: 12px 0 24px; max-width: 42ch; }
+
+.timetable-grid td { vertical-align: top; min-width: 140px; width: 14.28%; }
+.timetable-class { display: grid; gap: 4px; margin-bottom: 8px; padding: 9px; border: 1px solid #dce8f7; border-radius: 8px; background: #f1f6fc; }
+.timetable-class summary { cursor: pointer; color: var(--blue); }
+.timetable-class:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.timetable-drag { justify-self: start; cursor: grab; }
