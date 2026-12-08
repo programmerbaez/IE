@@ -21,6 +21,7 @@
         </a>
         <nav class="sidebar-links" aria-label="Principal">
             <a @class(['selected' => request()->routeIs('dashboard')]) href="{{ route('dashboard') }}"><x-lucide-layout-grid class="icon"/> Inicio</a>
+            <a @class(['selected' => request()->routeIs('statistics.*')]) href="{{ route('statistics.index') }}"><x-lucide-chart-column class="icon"/> Estadísticas</a>
             <a @class(['selected' => request()->routeIs('timetable.*')]) href="{{ route('timetable.index') }}"><x-lucide-calendar class="icon"/> Horarios</a>
             <a @class(['selected' => request()->routeIs('attendance.*')]) href="{{ route('attendance.index') }}"><x-lucide-calendar-check class="icon"/> Asistencia</a>
             @if(auth()->user()->role === 'teacher')

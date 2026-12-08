@@ -103,3 +103,19 @@ Abre **Horarios → Configuración del año** para definir jornadas, días lecti
 5. En **Asistencia**, consulta las clases del día desde el grupo. El responsable de la clase, incluido un sustituto autorizado, puede abrir la planilla vinculada. Las clases canceladas no admiten registro. El horario facilita abrir planillas, pero no contabiliza como registradas las clases cuya asistencia nadie abrió.
 
 El calendario admite horas semanales de distinta duración y no impone una jornada institucional. Los borradores y la configuración son de coordinación. Los docentes consultan sus clases y grupos autorizados; el PDF usa el mismo alcance de consulta. Las referencias conservan sus identificadores históricos, aunque los nombres de los catálogos puedan cambiar.
+
+## Estadísticas y seguimiento
+
+Coordinación encuentra los indicadores en **Inicio** y **Estadísticas**. Docencia abre **Estadísticas** para consultar únicamente sus asignaciones. Los filtros combinan año, período, grado, grupo, asignatura, área, docente y estado de matrícula. El filtro de docente está disponible para coordinación. Los consolidados PDF y CSV excluyen nombres; el reporte explícito de seguimiento incluye los estudiantes autorizados. El PDF de seguimiento muestra hasta 250 alertas; el CSV entrega el conjunto filtrado.
+
+| Indicador | Cálculo y tratamiento de faltantes |
+| --- | --- |
+| Promedio del período | Suma de notas registradas dividida por cantidad registrada. Cada combinación matrícula–asignatura pesa igual. Sin notas se muestra un guion. |
+| Aprobación | Notas registradas iguales o superiores al mínimo del año divididas por notas registradas. Sin mínimo o denominador queda sin calcular. |
+| Cobertura | Notas registradas divididas por las esperadas para el plan anual y las matrículas filtradas. Docencia solo suma las asignaciones autorizadas. |
+| Desempeño | Cantidad de notas registradas por categoría, usando la escala del año o la escala general del portal. |
+| Asistencia | Marcas que no cuentan como falla divididas por marcas registradas. Se muestran jornadas y clases por separado. Con sesiones abiertas pendientes, o sin denominador, no se muestra porcentaje. Las fallas manuales se muestran aparte cuando son la fuente oficial. |
+| Variación | Media de las diferencias entre la nota actual y la anterior para pares matrícula–asignatura con ambas notas. La gráfica muestra también las coberturas de cada período porque las cohortes registradas pueden diferir. |
+| Promoción y definitivas | Se leen de la última edición anual cerrada vigente. Promovidos y egresados se dividen por promovidos, egresados y no promovidos. Los casos especiales y retirados aparecen en el desglose. El promedio y la aprobación definitivos usan las notas y decisiones por asignatura de la edición consolidada. |
+
+Configura las reglas preventivas por año. Se pueden activar notas bajo el mínimo institucional, varias materias no aprobadas, notas pendientes, descenso entre períodos y ausentismo. Una alerta describe su umbral y valor observado; el seguimiento guarda estado, observación y responsable de ese alcance. Los filtros de alcance distintos pueden producir alertas distintas para un mismo estudiante. No se usa caché de indicadores: los datos se recalculan desde SQLite, con agregaciones SQL y paginación de listas individuales.

@@ -22,6 +22,8 @@ class AuditEntry extends Model
         'grades' => 'Grados',
         'subjects' => 'Materias',
         'students' => 'Estudiantes',
+        'academic_followups' => 'Seguimiento académico',
+        'academic_alert_settings' => 'Reglas de seguimiento',
         'school_shifts' => 'Jornadas',
         'school_blocks' => 'Bloques horarios',
         'school_rooms' => 'Aulas',

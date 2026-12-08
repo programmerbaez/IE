@@ -9,8 +9,6 @@ use App\Models\Enrollment;
 use App\Models\Group;
 use App\Models\Period;
 use App\Models\Score;
-use App\Models\Student;
-use App\Models\Teacher;
 use App\Models\TeachingAssignment;
 use App\Models\YearSubject;
 use App\Services\AttendanceRegister;
@@ -30,12 +28,9 @@ class AcademicController extends Controller
         $groups = $assignments = collect();
         $counts = [];
         if ($request->user()->role === 'admin') {
-            $counts = [
-                'Grupos del año' => $year?->groups()->count() ?? 0,
-                'Estudiantes' => Student::where('status', 'active')->count(),
-                'Profesores' => Teacher::whereHas('user', fn ($query) => $query->where('is_active', true))->count(),
-            ];
-        } elseif ($teacher = $request->user()->teacher) {
+            return app(StatisticsController::class)->index($request);
+        }
+        if ($teacher = $request->user()->teacher) {
             $groups = $teacher->directedGroups()->with('academicYear', 'grade')->get()->sortBy('code', SORT_NATURAL);
             $assignments = $teacher->assignments()->with('group.academicYear', 'subject')->get()->sortBy('group.code', SORT_NATURAL);
         }

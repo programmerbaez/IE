@@ -7,6 +7,7 @@ use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\TimetableController;
 use App\Http\Middleware\AcademicAccess;
 use Illuminate\Support\Facades\Route;
@@ -53,6 +54,10 @@ Route::middleware(['auth', AcademicAccess::class.':admin,teacher'])->group(funct
         });
     });
 
+    Route::get('/estadisticas', [StatisticsController::class, 'index'])->name('statistics.index');
+    Route::get('/estadisticas/exportar/{format}', [StatisticsController::class, 'export'])->whereIn('format', ['pdf', 'csv'])->name('statistics.export');
+    Route::post('/estadisticas/seguimiento/{enrollment}/{rule}', [StatisticsController::class, 'follow'])->whereNumber('enrollment')->name('statistics.follow');
+    Route::post('/estadisticas/reglas/{year}', [StatisticsController::class, 'configure'])->middleware(AcademicAccess::class.':admin')->name('statistics.configure');
     Route::get('/inicio', [AcademicController::class, 'dashboard'])->name('dashboard');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

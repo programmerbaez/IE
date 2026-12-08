@@ -13,6 +13,7 @@
     $teacher = $user?->is_active && $user->role === 'teacher';
     $director = $teacher && $user->teacher?->directedGroups()->exists();
     $modules = [
+        ['Estadísticas', 'statistics.index', 'Indicadores y seguimiento según el perfil.', 'Coordinación y docentes', $coordinator || $teacher],
         ['Panel académico', 'dashboard', 'Inicio y accesos según el perfil.', 'Coordinación y docentes', $coordinator || $teacher],
         ['Planillas de notas', 'sheets.index', 'Notas y observaciones por asignatura y período.', 'Docentes asignados', $teacher],
         ['Asistencia', 'attendance.index', 'Jornadas, clases, justificaciones y reportes.', 'Según grupo y asignación', $coordinator || $teacher],
