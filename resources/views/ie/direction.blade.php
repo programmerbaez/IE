@@ -3,9 +3,11 @@
     <div class="toolbar context">
         <span class="badge blue">{{ $group->grade->name }} · {{ $group->academicYear->year }}</span>
         <span class="badge muted">{{ $group->directorTeacher?->display_name ?? 'Sin director asignado' }}</span>
-        <x-period-picker :periods="$availablePeriods" :selected="$period" route-name="direction.show" :context="$group"/>
+        <x-period-picker :periods="$availablePeriods" :selected="$period" route-name="direction.show" :context="$group" :annual="isset($annualRows)"/>
     </div>
-    @if(!$period)
+    @if(isset($annualRows))
+        @include('ie.annual-grades', ['showSubject' => true])
+    @elseif(!$period)
         <p class="card empty">Este año lectivo aún no tiene períodos.</p>
     @else
         @php $editable = $period->is_active && $group->academicYear->allowsEditing(); @endphp

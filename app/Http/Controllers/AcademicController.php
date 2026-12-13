@@ -78,18 +78,23 @@ class AcademicController extends Controller
         return view('ie.dashboard', ['year' => null, 'groups' => $groups, 'counts' => [], 'assignments' => collect(), 'heading' => $request->user()->role === 'admin' ? 'Consolidados' : 'Mi grupo']);
     }
 
-    public function sheet(Request $request, TeachingAssignment $assignment, ?Period $period = null)
+    public function sheet(Request $request, GroupReport $report, TeachingAssignment $assignment, ?Period $period = null)
     {
         $this->canGrade($request, $assignment);
         $group = $assignment->group;
-        $period = $this->period($group, $period);
         $periods = $group->academicYear->periods()->orderBy('number')->get();
+        $subjectName = YearSubject::forGroup($group)->where('subject_id', $assignment->subject_id)->value('subject_name') ?? $assignment->subject->name;
+        if ($period === null && $request->boolean('annual')) {
+            $annualRows = $report->annualRows($group, $periods, [$assignment->subject_id => $subjectName]);
+
+            return view('ie.sheet', compact('assignment', 'group', 'period', 'periods', 'subjectName', 'annualRows'));
+        }
+        $period = $this->period($group, $period);
         $enrollments = $group->enrollments()->where('status', 'active')
             ->with(['student', 'scores' => fn ($q) => $q->where('subject_id', $assignment->subject_id)->where('period_id', $period?->id)])
             ->get()->sortBy('student.display_name', SORT_NATURAL | SORT_FLAG_CASE);
 
         $scale = $group->academicYear->assessmentPolicy()['scale'] ?? null;
-        $subjectName = YearSubject::forGroup($group)->where('subject_id', $assignment->subject_id)->value('subject_name') ?? $assignment->subject->name;
 
         $attendance = app(AttendanceSummary::class);
         $context = $attendance->context($period ? [$period->id] : [], $enrollments->modelKeys());
@@ -115,10 +120,17 @@ class AcademicController extends Controller
     public function direction(Request $request, GroupReport $report, Group $group, ?Period $period = null)
     {
         $this->canDirect($request, $group);
+        $availablePeriods = $group->academicYear->periods()->orderBy('number')->get();
+        if ($period === null && $request->boolean('annual')) {
+            $subjects = YearSubject::forGroup($group)->orderBy('subject_name')->pluck('subject_name', 'subject_id')->all();
+            $annualRows = $report->annualRows($group, $availablePeriods, $subjects);
+
+            return view('ie.direction', compact('group', 'period', 'availablePeriods', 'annualRows'));
+        }
         $period = $this->period($group, $period);
         $data = $period ? $report->prepare($group, $period) : compact('group', 'period');
 
-        return view('ie.direction', $data + ['availablePeriods' => $group->academicYear->periods()->orderBy('number')->get()]);
+        return view('ie.direction', $data + compact('availablePeriods'));
     }
 
     public function saveDirection(AcademicRowsRequest $request, Group $group, Period $period)

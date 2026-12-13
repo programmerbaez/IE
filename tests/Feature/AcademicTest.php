@@ -49,6 +49,32 @@ class AcademicTest extends TestCase
         $this->assertSame([20, 20, 30, 30], $year->periods()->orderBy('number')->pluck('weight')->all());
     }
 
+    public function test_annual_grades_show_the_simple_average_only_for_complete_subjects(): void
+    {
+        $group = Group::where('code', '1001')->firstOrFail();
+        $assignment = $group->assignments()->firstOrFail();
+        $enrollment = $group->enrollments()->firstOrFail();
+        $url = route('sheets.show', [$assignment, 'annual' => 1]);
+        $this->actingAs($assignment->teacher->user);
+        $this->get(route('sheets.show', $assignment))->assertOk()->assertSee('Todo el año');
+        $this->get($url)->assertOk()->assertSee('Pendiente')->assertDontSee('Guardar cambios')
+            ->assertViewHas('annualRows', fn (array $rows): bool => count($rows) === $group->enrollments()->count()
+                && collect($rows)->pluck('average')->unique()->all() === [null]);
+
+        foreach ($group->academicYear->periods as $period) {
+            Score::updateOrCreate([
+                'enrollment_id' => $enrollment->id, 'subject_id' => $assignment->subject_id, 'period_id' => $period->id,
+            ], ['numeric_score' => [1 => 2.1, 2 => 3.2, 3 => 4.3, 4 => 5.0][$period->number]]);
+        }
+        $this->get($url)->assertOk()->assertSeeTextInOrder(['P1', 'P2', 'P3', 'P4', '2.1', '3.2', '4.3', '5.0', '14.6', '3.65']);
+        $other = TeachingAssignment::where('teacher_id', '!=', $assignment->teacher_id)->firstOrFail();
+        $this->get(route('sheets.show', [$other, 'annual' => 1]))->assertForbidden();
+
+        $this->actingAs(User::where('role', 'admin')->firstOrFail())
+            ->get(route('direction.show', [$group, 'annual' => 1]))->assertOk()
+            ->assertSee($assignment->subject->name)->assertSeeText('3.65')->assertSeeText('Pendiente');
+    }
+
     public function test_teacher_can_save_rows_only_for_assigned_group_and_open_period(): void
     {
         $juan = User::where('email', 'juan@ie.test')->firstOrFail();

@@ -5,10 +5,44 @@ namespace App\Services;
 use App\Models\Group;
 use App\Models\Period;
 use App\Models\YearSubject;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class GroupReport
 {
+    /**
+     * @param  array<int, string>  $subjects  Names by subject ID.
+     * @return list<array{student: string, subject: string, scores: array<int, float|null>, sum: float|null, average: float|null}>
+     */
+    public function annualRows(Group $group, Collection $periods, array $subjects): array
+    {
+        $periodIds = $periods->pluck('id', 'number');
+        $enrollments = $group->enrollments()->where('status', 'active')
+            ->with(['student', 'scores' => fn ($query) => $query->whereIn('period_id', $periodIds)
+                ->whereIn('subject_id', array_keys($subjects))])
+            ->get()->sortBy('student.display_name', SORT_NATURAL | SORT_FLAG_CASE);
+
+        $rows = [];
+        foreach ($enrollments as $enrollment) {
+            $bySubject = $enrollment->scores->groupBy('subject_id');
+            foreach ($subjects as $subjectId => $subject) {
+                $byPeriod = $bySubject->get($subjectId, collect())->pluck('numeric_score', 'period_id');
+                $scores = [];
+                foreach ([1, 2, 3, 4] as $number) {
+                    $score = $byPeriod->get($periodIds->get($number));
+                    $scores[$number] = $score === null ? null : (float) $score;
+                }
+                $sum = in_array(null, $scores, true) ? null : round(array_sum($scores), 1);
+                $rows[] = [
+                    'student' => $enrollment->student->display_name, 'subject' => $subject,
+                    'scores' => $scores, 'sum' => $sum, 'average' => $sum === null ? null : $sum / 4,
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
     public function prepare(Group $group, Period $period, ?int $individual = null): array
     {
         $group->loadMissing('grade', 'directorTeacher.user', 'academicYear');

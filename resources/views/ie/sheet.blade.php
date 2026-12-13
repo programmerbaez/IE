@@ -4,9 +4,11 @@
     <div class="toolbar context">
         <span class="badge blue">Grupo {{ $group->display_name }}</span>
         @if($period)<span @class(['badge','green' => $editable,'muted' => !$editable])>{{ $editable ? 'Abierto' : 'Solo lectura' }}</span>@endif
-        <x-period-picker :periods="$periods" :selected="$period" route-name="sheets.show" :context="$assignment"/>
+        <x-period-picker :periods="$periods" :selected="$period" route-name="sheets.show" :context="$assignment" :annual="isset($annualRows)"/>
     </div>
-    @if(!$period)
+    @if(isset($annualRows))
+        @include('ie.annual-grades', ['showSubject' => false])
+    @elseif(!$period)
         <p class="card empty">Este año lectivo aún no tiene períodos.</p>
     @else
         <form x-data="academicGrid" data-scale="{{ json_encode($scale ?? []) }}" data-url="{{ route('sheets.update', [$assignment, $period]) }}" @submit.prevent="save()" novalidate>
