@@ -2,22 +2,49 @@
 
 Aplicación local en español para administrar matrículas, registrar calificaciones y generar boletines por período. Usa Laravel 13, SQLite, Laravel Breeze con Blade, Tailwind y Alpine, Lucide y Dompdf.
 
-## Puesta en marcha con Herd
+## Instalación local
 
-Se requiere PHP 8.3 o superior con SQLite, y Node.js 22.12 o superior.
+Descarga el ZIP de distribución de IE, extráelo **en una carpeta nueva**, local, privada y con permiso de escritura. Abre una terminal en la carpeta que contiene `artisan`. No necesitas Herd, Docker ni Xcode. El ZIP de código fuente de GitHub, a diferencia del paquete de distribución, requiere compilar el frontend.
 
-```sh
-herd link sistema-ie --isolate=8.3
-herd composer install
-cp -n .env.example .env
-touch database/database.sqlite
-herd php artisan key:generate
-herd php artisan migrate --seed
-npm ci
-npm run build
-```
+1. Instala PHP CLI de 64 bits y [Composer 2](https://getcomposer.org/download/) desde fuentes oficiales para tu sistema y arquitectura. Inclúyelos en `PATH`. La primera instalación necesita acceso a los paquetes de Composer. Los lanzadores no instalan programas del sistema.
+2. Ejecuta el instalador de la tabla. Introduce el correo y una contraseña privada del primer administrador (12–72 bytes). Si no hubo terminal interactiva o cancelaste ese paso, ejecuta `php artisan ie:admin-inicial` antes de abrir IE. Solo funciona si no hay usuarios.
+3. Ejecuta el inicio y deja esa terminal abierta. Abre [http://127.0.0.1:8000](http://127.0.0.1:8000). Para cerrar, usa Ctrl+C o la orden de detención desde otra terminal.
 
-Abre [Sistema Académico IE](http://sistema-ie.test). Define el nombre que aparece en el boletín mediante `SCHOOL_NAME` en `.env`. El restablecimiento de contraseña escribe el enlace en el registro local con `MAIL_MAILER=log`. Configura un servicio de correo para entregarlo por email.
+| Sistema objetivo | Instalar | Iniciar | Detener |
+| --- | --- | --- | --- |
+| Windows 10/11 x64, PowerShell | `.\install.bat` o `.\install.ps1` | `.\start.bat` | `.\stop.bat` |
+| macOS 12+, Intel o Apple Silicon | `sh install.sh` | `sh start.sh` | `sh stop.sh` |
+| Linux x64 | `sh install.sh` | `sh start.sh` | `sh stop.sh` |
+
+En Windows usa PHP x64 y el instalador oficial de Composer; revisa `php --ini` para activar extensiones. Si PowerShell restringe scripts, usa `.bat` sin cambiar la política. En macOS usa un PHP compilado para tu versión de macOS y CPU. En Linux instala PHP CLI y módulos desde el gestor de tu distribución. Si el puerto está ocupado, usa `IE_PORT=8080 sh start.sh` o `$env:IE_PORT=8080; .\start.bat` y ajusta `APP_URL` en `.env` si el cambio es permanente.
+
+**Alcance verificado:** macOS Monterey 12.7.6 Intel, PHP 8.3.37, SQLite 3.45.2, Composer 2.10.2, Node 22.21.0 y npm 10.9.4. Se probaron ZIP, instalación con y sin compilación, rutas especiales, reparación y actualización con migración en datos aislados. No se probó el servidor HTTP en ejecución. Windows, Apple Silicon, otras versiones de macOS y Linux no se han validado. **Windows nativo no admite el respaldo POSIX de la fase 01; `update.bat` y `update.ps1` se detienen sin actualizar.** No uses esa plataforma para datos institucionales mientras falte esa garantía.
+
+### Requisitos y diagnóstico
+
+- `php doctor.php --preflight` comprueba requisitos sin abrir la base institucional. `php doctor.php` y `php artisan ie:doctor` comprueban también instalación, clave, SQLite y migraciones. Un error devuelve código distinto de cero. Usa `--dev` para comprobar desarrollo y `--build` para exigir herramientas de compilación.
+- Los bloqueos actuales admiten PHP 8.3–8.6. Activa PDO, PDO SQLite, SQLite3 con JSON y SQLite ≥ 3.27, sodium, OpenSSL, Mbstring, DOM, XML, Fileinfo y las extensiones de `composer.lock` indicadas por el diagnóstico. Habilita `proc_open` y `exec` en CLI. Reserva espacio para dependencias y varias copias completas; el umbral de 100 MiB solo detecta discos casi llenos.
+- Con los recursos válidos de `public/build` no se necesita Node. Para compilar: Node ≥ 22.12 y npm (preferible Node ≥ 22.13 por `@laravel/multiplex`). El instalador usa `npm ci --include=dev --ignore-scripts` y `npm run build`. `--build` fuerza la recompilación.
+- Desarrollo: `composer setup` equivale a instalar con `--dev`, incluye PHPUnit y exige también Zip. Para crear la distribución desde el repositorio usa `npm ci --ignore-scripts`, `npm run build` y `php scripts/package.php ../IE.zip` con Git y Zip. No incluye `.env`, datos, dependencias instaladas ni runtimes. Si distribuyes runtimes por separado, usa los específicos del SO y CPU.
+
+### Instalación nueva y reparación
+
+Se usa `composer install` con el archivo de bloqueo, sin paquetes de desarrollo por defecto. La instalación nueva prepara `.env`, genera una clave aleatoria si falta, crea `database/database.sqlite` y migra sin sembrar datos. Guarda `.env` y `APP_KEY` fuera del equipo de forma segura. Personaliza `SCHOOL_NAME`; `MAIL_MAILER=log` escribe enlaces de recuperación en el registro privado, no envía correo.
+
+Repite el instalador **con la misma versión** para reparar dependencias o recursos ausentes. No migra bases con datos ni reemplaza claves existentes. Ante una clave inválida recupera la original; solo en una instalación realmente nueva deja `APP_KEY=` vacía. Para SQLite personalizada usa `DB_DATABASE` absoluto y existente, sin `DB_URL`. Retira variables externas que sustituyan `.env` y limpia la caché de configuración con la versión original (`php artisan config:clear`).
+
+### Actualización y recuperación
+
+1. Detén el servidor local, trabajadores, cron y cualquier escritor externo. Guarda el código anterior, sus bloqueos, `.env` y la clave. Verifica los requisitos de la nueva distribución en una carpeta aparte con `php doctor.php --preflight`.
+2. **Antes de reemplazar el código**, ejecuta `sh update.sh --prepare` en la versión original. Si vienes de la fase 01, copia primero solo `update.sh` y `scripts/{setup,Doctor}.php` del paquete nuevo. Se comprueba el entorno, se activa mantenimiento y se genera y verifica una copia cifrada. Guarda su UUID y una copia del `.ieb` fuera de la instalación.
+3. Instala los archivos de la nueva versión sin borrar `.env`, SQLite y sus auxiliares, `storage`, el escudo ni los marcadores de mantenimiento. No copies un `vendor` o `node_modules` ajeno. Sustituye `public/build` completo por el del paquete nuevo o usa `--build` al aplicar desde fuentes.
+4. Ejecuta `sh update.sh --apply`. Se instalan dependencias bloqueadas, se migran los datos y se comprueba el resultado con diagnóstico y una nueva copia antes de reabrir. Reinicia los servicios. Sin opciones, `sh update.sh` ejecuta ambos pasos con el código presente: no descarga versiones ni permite preparar con un esquema ya incompatible.
+
+**Si falla**, no borres los marcadores ni abras el servicio. Corrige el problema y repite `--apply` solo si la preparación quedó registrada, la copia sigue disponible y las migraciones son reanudables. Si falló la preparación antes de cambiar código o datos, revisa la causa y usa `php artisan up` únicamente con la versión original comprobada. Si el esquema cambió o hay dudas, conserva intacta la instalación fallida y sigue «Recuperación de la instalación y de APP_KEY» en otro directorio con el **código anterior**, su esquema y clave originales y el UUID previo. Valida los datos antes de cambiar el sitio al directorio recuperado. No basta con volver atrás el código ni se garantiza que `migrate:rollback` recupere datos.
+
+### Despliegue institucional
+
+Usa Nginx o Apache con PHP-FPM, HTTPS y raíz web exclusivamente en `public/`, con rutas de aplicación dirigidas a `public/index.php`. Configura `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL` HTTPS, correo y permisos mínimos para `storage`, `bootstrap/cache`, SQLite y su directorio. Usa almacenamiento local POSIX y copias externas probadas. Los lanzadores y `php artisan serve` son solo para desarrollo local.
 
 ## Sistema → Copias de seguridad
 
@@ -60,6 +87,8 @@ El directorio de control conserva la programación y el registro operativo local
 
 ## Datos de demostración
 
+Estas cuentas solo existen al ejecutar `php artisan db:seed` en una instalación de prueba desechable. El instalador no las crea.
+
 | Cuenta | Correo | Acceso |
 | --- | --- | --- |
 | Coordinación | `admin@ie.test` | Catálogos, profesores, matrículas, carga y consolidados |
@@ -81,15 +110,15 @@ Las cuentas de demostración comparten la contraseña `Demo-ie-2026!`. El seeder
 ## Verificación
 
 ```sh
-herd php artisan test --compact
+php artisan test --compact
 npm run build
 ```
 
-`herd php artisan migrate:fresh --seed` elimina todas las tablas y repone los datos de demostración. Úsalo solo en una base local desechable.
+`php artisan migrate:fresh --seed` elimina todas las tablas y repone los datos de demostración. Úsalo solo en una base local desechable.
 
 ## Auditoría y trazabilidad
 
-Actualiza una instalación existente con `herd php artisan migrate --no-interaction`. La migración agrega el historial y campos de control a SQLite. Las calificaciones, matrículas y demás registros existentes se conservan. El historial empieza al aplicar la migración. Para marcar cierres anteriores se usan indicios disponibles, como resultados registrados en períodos inactivos o períodos anteriores al que está abierto. La marca inferida indica cuándo se aplicó la migración, pues la base previa carecía de la fecha efectiva de esos cierres.
+La actualización agrega el historial y campos de control a SQLite. Las calificaciones, matrículas y demás registros existentes se conservan. El historial empieza al aplicar la migración. Para marcar cierres anteriores se usan indicios disponibles, como resultados registrados en períodos inactivos o períodos anteriores al que está abierto. La marca inferida indica cuándo se aplicó la migración, pues la base previa carecía de la fecha efectiva de esos cierres.
 
 Entra como administrador activo y abre **Auditoría y trazabilidad**. Filtra por responsable, fechas, entidad, acción, grupo o período. Abre **Antes y después** para ver los campos que cambiaron, **Ver operación** o el enlace de lote para seguir la misma correlación y **Exportar CSV** para descargar el resultado filtrado. Desde **Consolidados**, cada nota enlaza a su propio historial. Las fechas de consulta siguen la zona horaria institucional y las del CSV se expresan en UTC.
 
@@ -103,7 +132,7 @@ La auditoría es de solo lectura en la aplicación y SQLite rechaza las actualiz
 
 ## Resultados definitivos, cierre y promoción
 
-Actualiza la instalación con `herd php artisan migrate --no-interaction`. El módulo está en **Cierre y promoción**. El catálogo **Plan de estudios** guarda un plan por año y grado, con nombre de materia, área e intensidad propios. Los planes anteriores se reconstruyen con el catálogo disponible y las materias que aparecen en la carga o en las notas. Si faltan horas históricas se muestran pendientes de confirmar. Los nombres y las horas que ya habían cambiado antes de la migración no pueden reconstruirse con certeza.
+El módulo está en **Cierre y promoción**. El catálogo **Plan de estudios** guarda un plan por año y grado, con nombre de materia, área e intensidad propios. Los planes anteriores se reconstruyen con el catálogo disponible y las materias que aparecen en la carga o en las notas. Si faltan horas históricas se muestran pendientes de confirmar. Los nombres y las horas que ya habían cambiado antes de la migración no pueden reconstruirse con certeza.
 
 1. Elige el año y define sus **Criterios**. Configura la nota mínima, los decimales oficiales, los umbrales de desempeño, el máximo de materias no aprobadas y, si corresponde, los mínimos por área, el promedio anual mínimo, el máximo anual de fallas y la política de recuperación. Un área se evalúa en los grados que la cursan. El máximo de fallas se aplica a cifras completas de una misma fuente durante todo el año. Los reportes de asistencia calculan porcentajes sobre jornadas o clases abiertas en el sistema.
 2. Revisa **Resultados definitivos**. Se multiplican las notas de los cuatro períodos por sus pesos. El resultado bruto conserva hasta tres decimales y la nota oficial se redondea al alza en el punto medio con la precisión configurada. La aprobación usa esa nota oficial. El promedio anual es la media simple de las definitivas oficiales, con el mismo redondeo. Una nota ausente deja el resultado pendiente.
@@ -115,15 +144,15 @@ Actualiza la instalación con `herd php artisan migrate --no-interaction`. El m�
 La reapertura exige un administrador activo con el permiso excepcional y un motivo. El operador de consola puede concederlo o revocarlo de forma auditada:
 
 ```sh
-herd php artisan ie:permiso-reapertura destinatario@ie.test --por=responsable@ie.test
-herd php artisan ie:permiso-reapertura destinatario@ie.test --por=responsable@ie.test --revocar
+php artisan ie:permiso-reapertura destinatario@ie.test --por=responsable@ie.test
+php artisan ie:permiso-reapertura destinatario@ie.test --por=responsable@ie.test --revocar
 ```
 
 Reabrir mantiene las ediciones y las matrículas ya creadas. Cada período permanece cerrado hasta que coordinación lo reabra. Los cambios posteriores requieren decisiones actualizadas si alteran la evaluación. La aplicación presenta la última edición consolidada para el resultado anual.
 
 ## Asistencia escolar
 
-Aplica la migración con `herd php artisan migrate --no-interaction`. Coordinación configura en **Asistencia → Configuración y calendario** el intervalo del período, los días no lectivos, las modalidades de jornada y asignatura, los estados que cuentan como falla y el umbral opcional de ausentismo. Los datos ficticios de una instalación nueva incluyen planillas de ambas modalidades para el grupo 1001 y conservan la fuente manual en sus boletines.
+Coordinación configura en **Asistencia → Configuración y calendario** el intervalo del período, los días no lectivos, las modalidades de jornada y asignatura, los estados que cuentan como falla y el umbral opcional de ausentismo. Los datos ficticios de demostración incluyen planillas de ambas modalidades para el grupo 1001 y conservan la fuente manual en sus boletines.
 
 - Abre el grupo, selecciona fecha, modalidad o asignatura y bloque, y registra la asistencia. Puedes marcar presentes en lote, cambiar excepciones y guardar por fila o en conjunto. Las correcciones requieren motivo y quedan auditadas.
 - Los reportes permiten consultar una fecha, un estudiante, un período o el grupo durante el año. El denominador son los bloques de clase o las jornadas abiertos en el sistema, excluidos los días no lectivos. No hay un horario automático que permita detectar sesiones nunca abiertas. Un bloque representa una clase o jornada y no se convierte en horas. Los porcentajes y alertas se omiten con registros pendientes o sin denominador.

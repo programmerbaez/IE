@@ -142,7 +142,8 @@ class BackupSnapshot
             }
         }
         $migrations = $db->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
-        $expected = array_map(fn (string $file): string => basename($file, '.php'), glob(database_path('migrations/*.php')));
+        $files = array_filter(scandir(database_path('migrations')), fn (string $file): bool => str_ends_with($file, '.php'));
+        $expected = array_map(fn (string $file): string => basename($file, '.php'), array_values($files));
         if ($migrations !== $expected) {
             throw new RuntimeException('Las migraciones no corresponden a esta versión de IE.');
         }

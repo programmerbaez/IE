@@ -6,7 +6,39 @@ use App\Services\AuditOperation;
 use App\Services\BackupService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schedule;
+
+Artisan::command('ie:admin-inicial', function (): int {
+    if (User::exists() || ! $this->input->isInteractive()) {
+        $this->error('Se requiere una terminal interactiva y una instalación sin usuarios.');
+
+        return 1;
+    }
+    $email = strtolower(trim((string) $this->ask('Correo del primer administrador')));
+    $password = (string) $this->secret('Contraseña (12 a 72 bytes)', false);
+    if (! filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 12 || strlen($password) > 72
+        || $password !== $this->secret('Confirme la contraseña', false)) {
+        $this->error('Correo o contraseña no válidos. Vuelva a ejecutar php artisan ie:admin-inicial.');
+
+        return 1;
+    }
+    DB::transaction(function () use ($email, $password): void {
+        if (User::exists()) {
+            throw new RuntimeException('Ya hay usuarios en esta instalación.');
+        }
+        User::forceCreate(['name' => 'Administración', 'email' => $email, 'role' => 'admin', 'is_active' => true, 'password' => $password]);
+    });
+    $this->info('Administrador creado. Ya puede iniciar sesión.');
+
+    return 0;
+})->purpose('Crea el primer administrador sin cargar datos de demostración');
+
+Artisan::command('ie:doctor {--dev} {--build}', function (): int {
+    require_once base_path('scripts/Doctor.php');
+
+    return IeDoctor::run(true, $this->option('dev'), $this->option('build'));
+})->purpose('Diagnostica los requisitos y la instalación de IE');
 
 Artisan::command('ie:backup {--scheduled}', function (BackupService $backups): int {
     $scheduled = $this->option('scheduled');

@@ -1,6 +1,9 @@
 compiled.php
 config.php
 down
+ie-server.*
+ie-update.json
+ie-install.json
 events.scanned.php
 lsp-*.php
 maintenance.php
