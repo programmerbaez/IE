@@ -5,6 +5,7 @@ use App\Http\Controllers\AnnualController;
 use App\Http\Controllers\AttendanceAdministrationController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\AuditController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\FamilyAdministrationController;
 use App\Http\Controllers\FamilyPortalController;
@@ -16,6 +17,19 @@ use App\Http\Middleware\FamilyAccess;
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'ie.home')->name('home');
+Route::get('/escudo-institucional', [BackupController::class, 'logo'])->name('school.logo');
+
+Route::middleware(['auth', AcademicAccess::class.':admin'])->prefix('sistema/copias')->name('backups.')
+    ->controller(BackupController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'create')->name('create');
+        Route::put('/configuracion', 'settings')->name('settings');
+        Route::post('/{id}/verificar', 'verify')->whereUuid('id')->name('verify');
+        Route::post('/{id}/descargar', 'download')->whereUuid('id')->name('download');
+        Route::post('/{id}/preparar', 'prepare')->whereUuid('id')->name('prepare');
+        Route::post('/{id}/restaurar', 'restore')->whereUuid('id')->name('restore');
+        Route::delete('/{id}', 'delete')->whereUuid('id')->name('delete');
+    });
 
 Route::middleware(['auth', AcademicAccess::class.':guardian,student', FamilyAccess::class])->prefix('portal')->name('family.')->group(function () {
     Route::get('/', [FamilyPortalController::class, 'index'])->name('index');

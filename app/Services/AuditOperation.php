@@ -14,6 +14,16 @@ use Illuminate\Support\Str;
 
 class AuditOperation
 {
+    public static function backup(?User $actor, string $id, string $action): void
+    {
+        DB::table('audit_entries')->insert([
+            'actor_id' => $actor?->id, 'actor_name' => $actor?->name ?? 'Sistema',
+            'entity' => 'backups', 'entity_id' => 0, 'action' => $action,
+            'reason' => 'Copia '.$id, 'occurred_at' => now('UTC')->format('Y-m-d H:i:s.v'),
+            'academic_context' => '{}', 'correlation_id' => (string) Str::uuid(),
+        ]);
+    }
+
     /**
      * SQLite serializa las escrituras. El contexto existe solo en esta transacción
      * y se elimina antes de confirmar cualquier modificación.

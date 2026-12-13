@@ -40,6 +40,10 @@
                         <x-dynamic-component :component="'lucide-'.(['years'=>'calendar-days','periods'=>'calendar-range','grades'=>'layers','groups'=>'users','subjects'=>'book-open','curriculum'=>'list-tree','teachers'=>'contact','assignments'=>'clipboard-list','students'=>'graduation-cap','enrollments'=>'file-check'][$sectionKey])" class="icon"/> {{ $label }}
                     </a>
                 @endforeach
+                @if(auth()->user()->role === 'admin')
+                    <p class="nav-heading">Sistema</p>
+                    <a @class(['selected' => request()->routeIs('backups.*')]) href="{{ route('backups.index') }}"><x-lucide-database-backup class="icon"/> Copias de seguridad</a>
+                @endif
             @endif
         </nav>
         <div class="account">

@@ -19,6 +19,45 @@ npm run build
 
 Abre [Sistema Académico IE](http://sistema-ie.test). Define el nombre que aparece en el boletín mediante `SCHOOL_NAME` en `.env`. El restablecimiento de contraseña escribe el enlace en el registro local con `MAIL_MAILER=log`. Configura un servicio de correo para entregarlo por email.
 
+## Sistema → Copias de seguridad
+
+Solo los administradores activos pueden crear, listar, verificar, descargar, restaurar y eliminar copias. Se requiere PHP de 64 bits con `pdo_sqlite` y `sodium`, SQLite ≥ 3.27 y almacenamiento local POSIX con `flock`, `fsync` y renombrado atómico. Usa la ruta absoluta de SQLite (la predeterminada funciona), sin `DB_URL`, con los discos locales `local` y `public`. Las sesiones deben usar la tabla `sessions` de esa misma conexión o el driver `file`.
+
+### Programación y conservación
+
+- La carpeta inicial es `storage/app/backups/local`. Para usar otro volumen privado, define `IE_BACKUP_ROOT` como ruta absoluta de la raíz en `.env`. El panel elige una subcarpeta; cambiarla no mueve ni borra las anteriores. Usa directorios independientes, sin enlaces ni solapamientos, accesibles solo por el usuario de IE. Nunca publiques esa ruta en el servidor web.
+- La programación está desactivada inicialmente. Elige la hora diaria (zona horaria de la aplicación; por defecto 02:00) y cuántas copias válidas conservar (1–365, inicialmente 10). Ejecuta `php artisan schedule:run` cada minuto mediante cron desde el directorio del proyecto, o mantén `php artisan schedule:work` en ejecución. Usa **un solo** planificador. Si el equipo está apagado u ocupado en ese minuto, revisa la salida y crea una copia manual.
+- Tras una copia programada correcta se aplica la retención de la carpeta actual. Se ordena por fecha de archivo y UUID, se verifica antes de eliminar y se omiten las copias dañadas. También cuentan las manuales y preventivas. El borrado manual exige escribir `ELIMINAR` y que exista otra copia verificable.
+- Descarga periódicamente una copia a un dispositivo desconectado y prueba su restauración en una instalación aislada. Una carpeta en el mismo disco no protege frente a su pérdida.
+
+### Operación desde la terminal
+
+```sh
+php artisan ie:backup
+php artisan ie:backup:list
+php artisan ie:backup:verify UUID
+php artisan ie:backup:restore UUID
+php artisan ie:backup:prune
+```
+
+Sustituye `UUID` por el identificador listado. La restauración pregunta por `RESTAURAR`; `--confirm=RESTAURAR` equivale a dar esa autorización de antemano. **Reemplaza** la información, no la combina. Para conjuntos grandes usa la terminal para evitar límites de tiempo HTTP. Reserva espacio para varias copias completas, los árboles de trabajo y los originales durante el intercambio.
+
+### Contenido y protección
+
+Cada `UUID.ieb` es un flujo binario sin compresión, autenticado y cifrado con libsodium Secretstream XChaCha20-Poly1305. El formato 1 incluye un manifiesto JSON cifrado con UUID, fecha UTC, tipo, versión de IE (`config/backup.php`), última migración y huella del esquema, rutas, tamaños y SHA-256. Límite total: 4 GiB, 10 000 archivos, manifiesto de 4 MiB y rutas de 512 bytes y 32 segmentos. Solo admite archivos regulares de las raíces previstas, sin enlaces, rutas absolutas, duplicados ni recorrido hacia directorios superiores.
+
+La captura usa `BEGIN IMMEDIATE` y `VACUUM INTO` en otra conexión, no una copia del archivo WAL activo. Incluye el histórico académico, boletines publicados, auditorías, usuarios, autorizaciones, adjuntos y documentos de `storage/app/private`, recursos de `storage/app/public`, nombre y escudo institucional. Se comprueban adjuntos referenciados, `integrity_check` y `foreign_key_check`. No se respalda código, dependencias, `.env`, cachés, temporales, sesiones, tokens de recuperación o de «recordarme», ni trabajos de cola. Los futuros documentos deben persistirse en el disco privado mediante operaciones coordinadas con IE.
+
+### Recuperación de la instalación y de APP_KEY
+
+1. **Antes de un incidente**, guarda el valor completo de `APP_KEY` (incluido el prefijo `base64:` si existe) en una bóveda cifrada sin conexión, separada de los `.ieb`, con acceso restringido y una segunda copia custodiada. La clave de cifrado se deriva con HKDF-SHA256 y contexto `ie-backup-v1`. Sin la clave original no hay recuperación. No la pases como argumento, no la publiques en registros, ni la incluyas en el respaldo.
+2. En un **equipo de recuperación aislado**, instala la misma versión de IE y sus dependencias. Configura la clave custodiada directamente en el `.env` privado de la instalación nueva antes de iniciar IE. No ejecutes `key:generate` ni cambies la clave de una instalación activa. Crea una SQLite vacía solo en la instalación nueva y ejecuta `php artisan migrate` sin datos de demostración. Las migraciones, huella del esquema y versión de IE deben coincidir. Para actualizar, recupera primero la versión de origen.
+3. Coloca `UUID.ieb` con su nombre original y permisos `0600` en la subcarpeta seleccionada. Verifica y prepara la restauración. Se crea una copia previa y una confirmación de un solo uso válida por 15 minutos; una nueva preparación sustituye la anterior. Al confirmar se vuelve a verificar y se guarda otra copia del estado más reciente.
+4. Detén workers, consolas persistentes y cualquier escritor externo antes de operar. El bloqueo local de IE impide solapar solicitudes y comandos protegidos; durante la operación exclusiva el sitio responde 503. No coordina procesos ajenos a IE ni múltiples servidores. El instalador prepara destinos hermanos, sincroniza WAL, intercambia datos, verifica la instalación y revierte si falla. Inicia sesión de nuevo y comprueba notas, boletines, adjuntos y permisos antes de habilitar el servicio.
+5. Si se corta el proceso y queda `storage/app/backup-control/restore.json`, no lo borres ni cambies las rutas. Corrige cualquier problema de espacio o permisos y ejecuta `php artisan ie:backup:recover`. Revierte un intercambio incompleto o termina la limpieza si ya estaba confirmado. Revisa `storage/app/backup-control/operations.jsonl`, independiente de SQLite, y la auditoría administrativa. Solo tras resolver el incidente elimina directorios `work-*` o `.ieb.part` huérfanos, sin operaciones en curso.
+
+El directorio de control conserva la programación y el registro operativo locales, no reemplazados por la copia. Tras restaurar, `backup-control/institution` tiene prioridad sobre `SCHOOL_NAME` y `SCHOOL_LOGO`; para volver a `.env`, retira ese subdirectorio con el sitio detenido, después de guardar el escudo y el nombre.
+
 ## Datos de demostración
 
 | Cuenta | Correo | Acceso |

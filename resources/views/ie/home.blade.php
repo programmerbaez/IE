@@ -12,6 +12,9 @@
     $emblem = config('school.logo');
     $logo = is_string($emblem) && preg_match('~^(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.(?:png|webp|svg|jpe?g)$~D', $emblem)
         && is_file(public_path($emblem)) ? url('/'.$emblem) : null;
+    if (config('school.restored') && $emblem) {
+        $logo = route('school.logo');
+    }
 @endphp
 <!doctype html>
 <html lang="es">

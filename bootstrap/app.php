@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ProtectInstallation;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,10 +13,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(ProtectInstallation::class);
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->usesFamilyPortal()
             ? route('family.index') : route('dashboard'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (RuntimeException $error, Request $request) {
+            if ($request->routeIs('backups.*') && ! $request->isMethodSafe() && $error::class === RuntimeException::class) {
+                return to_route('backups.index')->withErrors(['backup' => $error->getMessage()]);
+            }
+
+            return null;
+        });
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

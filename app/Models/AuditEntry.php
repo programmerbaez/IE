@@ -9,6 +9,7 @@ class AuditEntry extends Model
     public $timestamps = false;
 
     public const ENTITIES = [
+        'backups' => 'Copias de seguridad',
         'scores' => 'Calificaciones',
         'director_observations' => 'Convivencia',
         'periods' => 'Períodos',
@@ -50,6 +51,7 @@ class AuditEntry extends Model
     ];
 
     public const ACTIONS = [
+        'download' => 'Descarga', 'restore' => 'Restauración',
         'publish' => 'Publicación',
         'create' => 'Creación', 'update' => 'Modificación', 'delete' => 'Eliminación',
         'open' => 'Apertura', 'close' => 'Cierre', 'reopen' => 'Reapertura',
