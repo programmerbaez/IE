@@ -1,4 +1,5 @@
 import Alpine from 'alpinejs';
+import { initPasswordRecovery } from './password-recovery';
 
 const validScore = (value) => /^[1-5](?:\.[0-9])?$/.test(String(value)) && Number(value) <= 5;
 
@@ -191,6 +192,8 @@ Alpine.data('timetableDrag', () => ({
         form.requestSubmit();
     },
 }));
+
+document.querySelectorAll('[data-password-recovery]').forEach(initPasswordRecovery);
 
 window.Alpine = Alpine;
 Alpine.start();
