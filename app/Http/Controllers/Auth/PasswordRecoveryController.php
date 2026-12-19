@@ -33,7 +33,10 @@ class PasswordRecoveryController extends Controller
 
     public function verify(Request $request, PasswordRecovery $recovery): RedirectResponse
     {
-        $data = $request->validate(['code' => ['required', 'string', 'size:6', 'regex:/^[A-HJ-NP-Z2-9]{6}$/']]);
+        $submittedCode = $request->input('code');
+        $data = $request->merge([
+            'code' => is_array($submittedCode) ? implode('', $submittedCode) : $submittedCode,
+        ])->validate(['code' => ['required', 'string', 'size:6', 'regex:/^[A-HJ-NP-Z2-9]{6}$/']]);
         $challenge = $request->session()->get('password_recovery_challenge');
         if (! is_string($challenge)) {
             return back()->withErrors(['code' => 'El código no es válido o ha vencido.']);

@@ -97,6 +97,7 @@ tbody tr:hover, tr.editing { background: #f6f9ff; }
 .toast button { margin-left: auto; }
 .login-screen { display: grid; place-items: center; padding: 22px; min-height: 100vh; background: radial-gradient(ellipse at 50% 20%, #eaf3fe, #f5f5f7 62%); }
 .login-card { width: min(100%, 420px); padding: 29px; }
+.recovery-status { max-width: 100%; padding: 9px 12px; border-radius: 9px; color: #196738; background: #e5f5eb; font-size: .83rem; line-height: 1.45; overflow-wrap: anywhere; }
 .login-card h1 { margin: 15px 0 4px; font-size: 1.95rem; }
 .login-form { display: grid; gap: 14px; margin-top: 19px; }
 .login-form label.remember { display: flex; align-items: center; gap: 7px; }

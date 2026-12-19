@@ -1,6 +1,7 @@
 <x-guest-layout>
+    @php($oldCode = is_array(old('code')) ? implode('', old('code')) : (string) old('code', ''))
     <section x-data="{
-        otp: @js(old('code', '')),
+        otp: @js($oldCode),
         seconds: Math.max(0, Math.floor((new Date(@js($expiresAt)).getTime() - Date.now()) / 1000)),
         init() {
             this.timer = setInterval(() => { if (this.seconds > 0) this.seconds--; else clearInterval(this.timer); }, 1000);
@@ -30,7 +31,7 @@
         <p class="mt-2 text-sm text-gray-600">Escribe el código que enviamos a <strong>{{ $maskedEmail }}</strong>.</p>
 
         @if (session('status'))
-            <p class="badge green mt-3" role="status">{{ session('status') }}</p>
+            <p class="recovery-status mt-3" role="status">{{ session('status') }}</p>
         @endif
         @if ($errors->any())
             <div class="form-errors" role="alert">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>
@@ -43,14 +44,13 @@
         <form class="login-form" method="POST" action="{{ route('password.otp.verify') }}">
             @csrf
             <input type="hidden" name="email" value="{{ old('email', $email ?? '') }}">
-            <input type="hidden" name="code" :value="otp">
             <fieldset>
                 <legend class="mb-2 text-sm font-medium text-gray-700">Código de 6 caracteres</legend>
                 <div class="grid grid-cols-6 gap-2" role="group" aria-label="Código de verificación">
                     @foreach (range(0, 5) as $index)
-                        <input data-code-digit type="text" inputmode="text" maxlength="1" autocomplete="{{ $index === 0 ? 'one-time-code' : 'off' }}"
+                        <input data-code-digit name="code[]" type="text" inputmode="text" maxlength="1" autocomplete="{{ $index === 0 ? 'one-time-code' : 'off' }}"
                             aria-label="Carácter {{ $index + 1 }} de 6" class="w-full rounded-lg border border-gray-300 p-3 text-center text-lg font-semibold uppercase focus:border-blue-600 focus:ring-2 focus:ring-blue-200"
-                            value="{{ str($oldCode ?? old('code', ''))->substr($index, 1) }}"
+                            value="{{ str($oldCode)->substr($index, 1) }}"
                             @input="moveNext($event, {{ $index }})" @keydown="moveBack($event, {{ $index }})" @paste="pasteCode($event)">
                     @endforeach
                 </div>

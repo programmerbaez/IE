@@ -43,7 +43,7 @@ class PasswordResetTest extends TestCase
         $notification = Notification::sent($user, PasswordRecoveryCode::class)->first();
         $code = $notification->code;
 
-        $this->post(route('password.otp.verify'), ['code' => $code])->assertRedirect(route('password.reset.form'));
+        $this->post(route('password.otp.verify'), ['code' => str_split($code)])->assertRedirect(route('password.reset.form'));
         $this->post(route('password.otp.update'), [
             'password' => 'new-password', 'password_confirmation' => 'new-password',
         ])->assertRedirect(route('login'));
