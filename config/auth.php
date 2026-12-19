@@ -92,6 +92,16 @@ return [
     |
     */
 
+    'password_recovery' => [
+        'lifetime_minutes' => 10,
+        'resend_seconds' => 60,
+        'max_sends' => 3,
+        'max_attempts' => 5,
+        'max_account_attempts' => 20,
+        'rate_window_minutes' => 15,
+        'max_ip_sends' => 8,
+    ],
+
     'passwords' => [
         'users' => [
             'provider' => 'users',

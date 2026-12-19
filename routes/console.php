@@ -90,6 +90,17 @@ Schedule::command('ie:backup --scheduled')->everyMinute()->when(function (): boo
     return $settings['enabled'] && $settings['time'] === now()->format('H:i');
 });
 
+Artisan::command('ie:password-recovery:prune', function (): void {
+    $count = DB::table('password_reset_codes')
+        ->where('expires_at', '<', now()->subDay())
+        ->orWhereNotNull('used_at')
+        ->orWhereNotNull('revoked_at')
+        ->delete();
+    $this->info("Recovery challenges pruned: {$count}");
+})->purpose('Removes expired and consumed password recovery challenges');
+
+Schedule::command('ie:password-recovery:prune')->daily();
+
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
